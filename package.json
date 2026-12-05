@@ -1,0 +1,22 @@
+{
+  "name": "rhover-connect",
+  "private": true,
+  "description": "Workspace of the Rhover Connect JavaScript packages. Not published.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "check": "npm run check --workspaces && tsc -p examples/tsconfig.json && biome check .",
+    "test": "npm run test --workspaces"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

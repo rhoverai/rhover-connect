@@ -1,12 +1,17 @@
 name: Release
-# Tags a new plugin version when one reaches main: plugin-v<version>, an
-# annotated tag on the merged commit. It publishes nothing: no package
-# registry, marketplace, directory or GitHub release (CONTRIBUTING.md,
-# "Releasing").
+# Tags new versions when they reach main: plugin-v<version> for the Agent
+# Plugin and sdk-v<version> for the JavaScript and Python SDKs, annotated tags
+# on the merged commit. It publishes nothing: no package registry (npm, PyPI),
+# marketplace, directory or GitHub release (CONTRIBUTING.md, "Releasing").
 on:
   push:
     branches: [main]
-    paths: ["plugin/**", ".claude-plugin/**"]
+    paths:
+      - "plugin/**"
+      - ".claude-plugin/**"
+      - "openapi/**"
+      - "packages/sdk-js/**"
+      - "python/**"
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -36,3 +41,8 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: uv run rc-release tag --push
+      - name: Tag a new SDK version
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: uv run rc-release --target sdk tag --push

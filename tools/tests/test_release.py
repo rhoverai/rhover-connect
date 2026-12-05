@@ -97,3 +97,58 @@ def test_invalid_plugin_is_not_tagged(repo):
     path.write_text(json.dumps(data))
     assert release.main(["--repo", str(repo), "tag"]) == 1
     assert git(repo, "tag") == ""
+
+
+@pytest.fixture
+def sdk_repo(repo):
+    for rel in ("openapi", "packages/sdk-js/src", "python/src"):
+        shutil.copytree(REPO / rel, repo / rel)
+    for rel in ("packages/sdk-js/package.json", "python/pyproject.toml", "package-lock.json", "uv.lock"):
+        shutil.copy(REPO / rel, repo / rel)
+    commit(repo, "sdk")
+    return repo
+
+
+def test_sdk_bump_updates_every_version_file(sdk_repo):
+    before = set(release.sdk_versions(sdk_repo).values())
+    assert len(before) == 1 and None not in before
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "minor"]) == 0
+    after = set(release.sdk_versions(sdk_repo).values())
+    assert after == {release.bump(before.pop(), "minor")}
+    lock = json.loads((sdk_repo / "package-lock.json").read_text())
+    assert lock["packages"]["packages/sdk-js"]["version"] == after.pop()
+
+
+def test_sdk_versions_must_agree(sdk_repo):
+    path = sdk_repo / "python/src/rhover/_version.py"
+    path.write_text(path.read_text().replace('VERSION = "', 'VERSION = "9'))
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
+
+
+def test_sdk_tag_flow_and_breaking_changes_need_a_bump(sdk_repo, capsys):
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "tag"]) == 0
+    version = release.sdk_versions(sdk_repo)["python/src/rhover/_version.py"]
+    assert f"sdk-v{version}" in git(sdk_repo, "tag").split()
+    # A breaking change to the surface (an operation removed) needs the next minor before 1.0.
+    surface = json.loads((sdk_repo / "openapi/sdk-surface.json").read_text())
+    path = sdk_repo / "openapi/partner.json"
+    doc = json.loads(path.read_text())
+    del doc["paths"]["/v1/agent/operations/request.own.get"]
+    path.write_text(json.dumps(doc))
+    from rhover_connect_tools import codegen, openapi
+
+    codegen.write(sdk_repo, openapi.load(sdk_repo))
+    assert json.loads((sdk_repo / "openapi/sdk-surface.json").read_text()) != surface
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "patch"]) == 0
+    commit(sdk_repo, "break")
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
+    assert "operation removed" in capsys.readouterr().err
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "minor"]) == 0
+    commit(sdk_repo, "bump")
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0
+
+
+def test_sdk_check_refuses_stale_generated_code(sdk_repo):
+    path = sdk_repo / "packages/sdk-js/src/generated/operations.ts"
+    path.write_text(path.read_text() + "// edited\n")
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1

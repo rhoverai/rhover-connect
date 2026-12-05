@@ -17,18 +17,26 @@ plugin/                  the Agent Plugin (the package clients load)
   mcp.json               Rhover's remote MCP server
   skills/<name>/SKILL.md the skills (Agent Skills format)
 .claude-plugin/          Claude Code marketplace entry for plugin/
+openapi/                 Rhover's partner OpenAPI document (pinned), its source, the provisional overlay
+packages/sdk-js/         @rhover/sdk, the JavaScript and TypeScript SDK (src/generated/ is generated)
+python/                  rhover, the Python SDK (src/rhover/_generated/ is generated)
+docs/                    SDK guides; their code blocks are the files in examples/
+examples/                runnable examples, listed in examples/examples.toml
+testdata/                fixed vectors shared by both SDKs' tests
 schemas/agent-plugins/   vendored canonical Agent Plugins JSON Schemas
-tools/                   rc-validate and rc-release
+tools/                   rc-validate, rc-sdk (generation, mock, sync, compatibility) and rc-release
 evals/                   scenarios, simulator, runner, grader (see evals/README.md)
-.github/workflows/       CI, evaluations and release tagging
+.github/workflows/       CI, evaluations, OpenAPI sync and release tagging
 ```
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/) and git. uv installs the pinned Python version and the locked dependencies:
+You need [uv](https://docs.astral.sh/uv/), git and, for the JavaScript SDK, Node.js 22.18 or later. uv installs the
+pinned Python version and the locked dependencies, npm the JavaScript tooling:
 
 ```sh
 uv sync
+npm ci
 ```
 
 ## Validate
@@ -51,6 +59,38 @@ done
 ```
 
 `rc-validate` checks `plugin.json` and `mcp.json` against the canonical JSON Schemas and the rules the specification states in prose: HTTPS for non-loopback servers, no user information or fragments in URLs, no credentials in headers or environment values, matching schema versions, plugin-relative paths, path containment, skill discovery from immediate children of `skills/`, the Agent Skills frontmatter and size guidance, and a clean plugin root. It also keeps the Claude Code marketplace entry equivalent to the portable package.
+
+## SDKs
+
+Both SDKs are generated from [`openapi/`](openapi) by one generator, so they name and shape every operation the same
+way; only the clients, errors, retries and webhook verification are written by hand. Never edit the generated
+directories: change the documents (see [`openapi/README.md`](openapi/README.md)) and regenerate.
+
+```sh
+uv run rc-sdk generate            # rewrite the generated code and openapi/sdk-surface.json
+npm run build && npm run check   # build @rhover/sdk; tsc and Biome, examples included
+npm test                         # JavaScript SDK tests (they start the mock with uv)
+uv run mypy && uv run pytest python/tests
+uv run rc-sdk examples           # check every doc embed and run every example against the mock
+uv run rc-sdk compat             # SDK surface changes since the last SDK release
+uv run rc-sdk mock               # the mock on a local port, to try the SDKs or curl by hand
+```
+
+The mock (`tools/src/rhover_connect_tools/mock.py`) serves every route of the documents, checks credentials the way
+Rhover does (app keys and their environment, no browser `Origin`), validates each request against its input schema and
+each of its own answers against the output schema, and holds a partner app's new request for the person's approval.
+Tests steer it through `/__mock/faults` to check retries. Its data is fictional.
+
+Documentation shows code only as an embed of a file in `examples/`: put `<!-- example: examples/... -->` right above a
+fenced block equal to the file, and list the file in `examples/examples.toml` with the text its output must contain.
+
+Rules that keep the SDKs honest:
+
+- No secret or real key in the repository; tests make keys up at run time (`rc-validate` flags `rho_` key shapes).
+- A secret key and a person's token are server-side credentials: the SDKs refuse to run with them in a browser.
+- Retries never risk acting twice: only `rate_limited`, or reads and changes with an `operationId`.
+- The webhook scheme stays isolated in `webhooks/scheme.ts` and `rhover/webhooks/_scheme.py`, marked provisional,
+  until Rhover approves D-285; its fixed vectors are in `testdata/webhooks/`.
 
 ## Try the plugin locally
 
@@ -92,7 +132,9 @@ Runs use Claude Code signed in with a Claude subscription; the runner refuses AP
 
 - `CI` runs on every pull request, every push to `main` and nightly, on standard GitHub-hosted runners (free for public repositories). It runs everything in [Validate](#validate) plus Claude Code's own marketplace validator, with a read-only token and no secrets, so pull requests from forks run it too.
 - `Evals` runs the full suite nightly and either suite on manual dispatch, on Rhover's self-hosted runner, because evaluations need a Claude subscription signed in. It never runs on pull requests, and nothing an outside contributor does can start it. Before it can run, the owner must allow this repository on that runner's group, sign Claude Code in on the runner and set the repository variable `RHOVER_EVALS_RUNNER_READY` to `true`; until then it shows as skipped. Results stay on the runner, under `$HOME/rhover-evals/results` unless the repository variable `RHOVER_EVALS_RESULTS_DIR` names another directory; the public log shows only the gate verdict. Run the smoke suite yourself for each change to `plugin/` or `evals/` (see [Evaluations](#evaluations)).
-- `Release` runs on pushes to `main` that touch the plugin, on a GitHub-hosted runner, and tags new versions, see below.
+- The `SDKs` job of `CI` builds and tests both SDKs on the oldest and newest supported Node.js and Python, fails when the generated code is stale or the SDK surface breaks without the version bump it needs, and runs every documentation example against the mock.
+- `OpenAPI sync` runs nightly once the repository variable `RHOVER_OPENAPI_SYNC` is `true` (and on manual dispatch), on a GitHub-hosted runner: when Rhover's published partner document changes, it vendors it, regenerates and tests the SDKs and opens a pull request (see [`openapi/README.md`](openapi/README.md)). `RHOVER_OPENAPI_URL` may name another published document, such as the sandbox's.
+- `Release` runs on pushes to `main` that touch the plugin or the SDKs, on a GitHub-hosted runner, and tags new versions, see below.
 
 ## Releasing
 
@@ -104,7 +146,16 @@ uv run rc-release bump minor     # or patch, major, or an explicit X.Y.Z
 
 This updates `plugin/plugin.json` and the Claude Code marketplace entry together. When the pull request merges, the `Release` workflow validates the plugin and creates the annotated tag `plugin-v<version>` on the merge commit. A merge without a version bump tags nothing. `rc-release check` shows what would happen.
 
-Releases **publish nothing**: no npm or PyPI package, no plugin marketplace or directory submission and no GitHub release. Publishing and directory listings are separate, owner-approved steps after Rhover's production service is live.
+The two SDKs share one version and follow Semantic Versioning (before 1.0, a breaking change bumps the minor version):
+
+```sh
+uv run rc-release --target sdk bump minor     # packages/sdk-js, python and both lockfiles together
+uv run rc-release --target sdk check
+```
+
+On merge the same workflow tags `sdk-v<version>`, after checking that the version files agree, the generated code is current and any breaking change since the last `sdk-v` tag came with the bump it needs. Both packages carry guards against accidental publishing until the owner's go-live release: `"private": true` in `packages/sdk-js/package.json` and the `Private :: Do Not Upload` classifier in `python/pyproject.toml`.
+
+Releases **publish nothing**: no npm or PyPI package, no plugin marketplace or directory submission and no GitHub release. Publishing and directory listings are separate, owner-approved steps after Rhover's production service is live. The package names `@rhover/sdk` and `rhover` are proposed, not reserved.
 
 ## Commit messages
 

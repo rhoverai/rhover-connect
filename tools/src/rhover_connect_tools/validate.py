@@ -58,6 +58,8 @@ SECRET_PATTERNS = [
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
     re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}\b"),
     re.compile(r"\bsk_(live|test)_[A-Za-z0-9]{16,}\b"),
+    # Rhover Connect app keys (D-283). Tests and examples make keys up at run time.
+    re.compile(r"\brho_(live|test)_(sk|pk)_[0-9A-Za-z]{43}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bxox[abpr]-[A-Za-z0-9-]{10,}\b"),
 ]
