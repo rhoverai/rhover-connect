@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from ._config import new_operation_id
 from ._errors import (
     APIError,
     ConfigurationError,
@@ -40,7 +41,10 @@ def operation_info(operations: Mapping[str, OperationInfo], name: str, client: s
 def encode(name: str, info: OperationInfo, input: Mapping[str, Any]) -> bytes:
     if not isinstance(input, Mapping):
         raise ConfigurationError(f"{name}: the input must be a dict, got {type(input).__name__}.")
-    body = json.dumps(dict(input), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    data = dict(input)
+    if info.auto_operation_id and "operationId" not in data:
+        data["operationId"] = new_operation_id()
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
     if len(body) > info.max_body_bytes:
         raise InvalidInputError(
             status=None,

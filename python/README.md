@@ -36,11 +36,14 @@ with Rhover() as rhover:  # reads RHOVER_SECRET_KEY (and RHOVER_BASE_URL for the
 
 - `Rhover()` / `AsyncRhover()`: your app's own calls with its secret key (`rho_live_sk_` production, `rho_test_sk_`
   sandbox with `base_url`). A key never acts for a person.
-- `RhoverForPerson(token)` / `AsyncRhoverForPerson(token)`: a partner app acting for one person who allowed it on
-  Rhover.
-- Typed errors per failure code, safe automatic retries, `paginate`, `follow(next)`, `new_operation_id()`,
-  `TypedDict` types in `rhover.types`.
-- `rhover.webhooks.verify`: check a delivery's signature and age (provisional scheme).
+- `RhoverOAuth` / `AsyncRhoverOAuth`: sign a person in through your partner app (discovery, PKCE, code exchange,
+  refresh).
+- `Rhover.for_person(token, refresh=...)` / `AsyncRhover.for_person(...)`: a partner app acting for one person who
+  allowed it on Rhover; an expired token is renewed through your `refresh` and the call repeated once.
+- Typed errors per failure code, safe automatic retries, `paginate`, `follow(next)`, an `operationId` filled in where
+  a change needs a fresh one (`new_operation_id()` to choose your own), `TypedDict` types in `rhover.types`.
+- `rhover.webhooks.verify`: check a delivery's signature and age, and refuse a repeated id through a pluggable
+  `ReplayStore` (provisional scheme).
 
 The guide, with every example CI runs: [docs/python.md](https://github.com/rhoverai/rhover-connect/blob/main/docs/python.md).
 

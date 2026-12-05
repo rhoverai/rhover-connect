@@ -32,13 +32,21 @@ export interface RhoverOptions extends ClientOptions {
   secretKey?: string;
 }
 
-/** An access token, or a function that returns a current one (called for every request, so it can refresh). */
+/** An access token, or a function that returns a current one (called for every request). */
 export type AccessTokenSource = string | (() => string | Promise<string>);
 
-/** Options of `new RhoverForPerson(...)`. */
+/** Options of `Rhover.forPerson(...)` and `new RhoverForPerson(...)`. */
 export interface RhoverForPersonOptions extends ClientOptions {
-  /** The person's OAuth access token for your partner app, or a function returning a current one. */
+  /** The person's OAuth access token for your partner app, or a function returning the current one. */
   accessToken: AccessTokenSource;
+  /**
+   * Called when Rhover refuses the access token (`authentication_required`,
+   * for example because it expired): get a new one, usually with
+   * `RhoverOAuth.refresh(refreshToken)`, store the new tokens yourself, and
+   * return the new access token. The call is then repeated once with it.
+   * The SDK stores no tokens; concurrent calls share one refresh.
+   */
+  refresh?: () => string | Promise<string>;
 }
 
 function fetchOf(options: ClientOptions): typeof fetch {
@@ -83,6 +91,20 @@ export class Rhover {
   /** The API origin this client calls. */
   readonly baseUrl: string;
   readonly #transport: Transport;
+
+  /**
+   * A partner app's client acting for one person, with the access token the
+   * person granted your app (see `RhoverOAuth`) and, to renew it when it
+   * expires, your `refresh` function.
+   *
+   * ```ts
+   * const person = Rhover.forPerson({ accessToken, refresh: async () => renew(person.id) });
+   * const match = await person.request.own.match({ matter, matching }); // operationId filled in
+   * ```
+   */
+  static forPerson(options: RhoverForPersonOptions): RhoverForPerson {
+    return new RhoverForPerson(options);
+  }
 
   constructor(options: RhoverOptions = {}) {
     refuseBrowser("a secret key");
@@ -132,12 +154,16 @@ export interface RhoverForPerson extends PersonNamespaces {}
  *
  * The person signed in to Rhover through your app's OAuth client and allowed
  * it on Rhover; the token carries only what they allowed. Server-side only.
+ * Change operations that need a fresh `operationId` get one when the input
+ * has none; pass your own to repeat an identical request later.
  */
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the generated namespaces are assigned in the constructor
 export class RhoverForPerson {
   /** The API origin this client calls. */
   readonly baseUrl: string;
   readonly #transport: Transport;
+  #source: AccessTokenSource;
+  #refreshing: Promise<string> | null = null;
 
   constructor(options: RhoverForPersonOptions) {
     refuseBrowser("a person's access token");
@@ -146,14 +172,35 @@ export class RhoverForPerson {
     else if (typeof source !== "function") {
       throw new ConfigurationError("Pass { accessToken }: the person's token, or a function that returns it.");
     }
+    const refresh = options.refresh;
+    if (refresh !== undefined && typeof refresh !== "function") {
+      throw new ConfigurationError("refresh must be a function that returns a new access token.");
+    }
+    this.#source = source;
     const chosen = options.baseUrl ?? env("RHOVER_BASE_URL");
     this.baseUrl = chosen === undefined ? LIVE_ORIGIN : checkBaseUrl(chosen);
+    const current = async () => checkToken(typeof this.#source === "string" ? this.#source : await this.#source());
     this.#transport = new Transport({
       baseUrl: this.baseUrl,
       timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       maxRetries: checkRetries(options.maxRetries ?? DEFAULT_MAX_RETRIES),
       fetch: fetchOf(options),
-      token: async () => checkToken(typeof source === "string" ? source : await source()),
+      token: current,
+      refreshToken:
+        refresh &&
+        ((rejected) => {
+          this.#refreshing ??= (async () => {
+            const now = await current();
+            // Another call already renewed the token: use it rather than refreshing again.
+            if (now !== rejected) return now;
+            const fresh = checkToken(await refresh());
+            if (typeof this.#source === "string") this.#source = fresh;
+            return fresh;
+          })().finally(() => {
+            this.#refreshing = null;
+          });
+          return this.#refreshing;
+        }),
       operations: PERSON_OPERATIONS,
       clientName: "person client (RhoverForPerson)",
     });

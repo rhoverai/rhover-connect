@@ -39,6 +39,11 @@ class Mock:
         with self.server.lock:
             return list(self.server.log)
 
+    def expire(self, access_token: str) -> None:
+        """From now on Rhover refuses this access token, as once it expired."""
+        with self.server.lock:
+            self.server.world.expired.add(access_token)
+
 
 @pytest.fixture(scope="session")
 def mock_server() -> Iterator[MockServer]:

@@ -16,6 +16,7 @@ stops the generator until someone teaches it the construct.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import re
 from dataclasses import dataclass, field
@@ -296,10 +297,22 @@ class Operation:
     input_schema: dict
     output_schema: dict
     tags: tuple[str, ...]
+    # The SDK sends a fresh operationId when the caller gives none: a mutation
+    # whose input requires one, unless it is copied from another answer.
+    auto_operation_id: bool = False
 
     @property
     def key(self) -> str:
         return f"{self.family}:{self.name}"
+
+    @property
+    def sdk_input(self) -> Type:
+        """The input the SDKs take: ``operationId`` optional where the SDK fills it in."""
+        if not self.auto_operation_id:
+            return self.input
+        members = self.input.members if isinstance(self.input, Union) else (self.input,)
+        relaxed = tuple(_optional_operation_id(m) for m in members)
+        return Union(relaxed) if isinstance(self.input, Union) else relaxed[0]
 
 
 @dataclass
@@ -377,6 +390,14 @@ def build(base: dict, overlays: list[tuple[str, dict]] | None = None) -> Api:
             raise SchemaError(f"{path}: operation routes take POST only, got {sorted(item)}")
         operations.append(_operation(path, family, item["post"], components, path in provisional))
     _check_names(operations)
+    copied = _copied_operation_ids(operations, schemas)
+    operations = [
+        dataclasses.replace(
+            op,
+            auto_operation_id=op.mutation and _requires_operation_id(op.input) and (op.family, op.name) not in copied,
+        )
+        for op in operations
+    ]
     contract = components.get("parameters", {}).get("ContractVersion1", {}).get("schema", {}).get("const")
     if contract is None:
         raise SchemaError("components/parameters/ContractVersion1 must carry the contract version as const")
@@ -451,6 +472,59 @@ def _requires_operation_id(t: Type) -> bool:
     """
     members = t.members if isinstance(t, Union) else (t,)
     return all(isinstance(m, Object) and any(p.name == "operationId" and p.required for p in m.props) for m in members)
+
+
+def _optional_operation_id(t: Type) -> Type:
+    assert isinstance(t, Object)
+    props = tuple(
+        dataclasses.replace(
+            p,
+            required=False,
+            description=(p.description + " Omit it and the SDK sends a fresh one.").strip(),
+        )
+        if p.name == "operationId"
+        else p
+        for p in t.props
+    )
+    return dataclasses.replace(t, props=props)
+
+
+def _copied_operation_ids(operations: list[Operation], schemas: dict[str, Type]) -> set[tuple[str, str]]:
+    """Operations whose ``operationId`` an answer hands over to copy (a preview's ``confirmation``).
+
+    An output object naming one operation (``operation`` with a single
+    literal value) beside an ``input`` that carries an ``operationId`` is the
+    exact input to send next; the SDK must never replace that id.
+    """
+    found: set[tuple[str, str]] = set()
+
+    def walk(t: Type, family: str, seen: frozenset[str]) -> None:
+        if isinstance(t, Ref):
+            if t.name not in seen and t.name in schemas:
+                walk(schemas[t.name], family, seen | {t.name})
+        elif isinstance(t, Union):
+            for m in t.members:
+                walk(m, family, seen)
+        elif isinstance(t, Array):
+            walk(t.item, family, seen)
+        elif isinstance(t, Map):
+            walk(t.value, family, seen)
+        elif isinstance(t, Object):
+            props = {p.name: p.type for p in t.props}
+            named, given = props.get("operation"), props.get("input")
+            if (
+                isinstance(named, Literal)
+                and len(named.values) == 1
+                and isinstance(given, Object)
+                and any(p.name == "operationId" for p in given.props)
+            ):
+                found.add((family, str(named.values[0])))
+            for p in t.props:
+                walk(p.type, family, seen)
+
+    for op in operations:
+        walk(op.output, op.family, frozenset())
+    return found
 
 
 def _paginated(inp: Type, out: Type) -> bool:

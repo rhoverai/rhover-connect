@@ -229,9 +229,9 @@ class _PersonAssistantAuthorityNamespace:
         """Ask the person again after the thirty days end or after they disconnected your app: returns a fresh Rhover sign-in link with the consent and operations, as `assistant.connection.prepare` does. The current connection stays as it is until the person chooses Allow."""
         return cast("AssistantAuthorityRenewOutput", self._c._call("assistant.authority.renew", input or {}, timeout=timeout, max_retries=max_retries))
 
-    def revoke(self, input: AssistantAuthorityRevokeInput, /, *, timeout: float | None = None, max_retries: int | None = None) -> AssistantAuthorityRevokeOutput:
+    def revoke(self, input: AssistantAuthorityRevokeInput | None = None, /, *, timeout: float | None = None, max_retries: int | None = None) -> AssistantAuthorityRevokeOutput:
         """Disconnect your app from the person's account at once, and cancel a pending connection. A deactivated partner app may still call this."""
-        return cast("AssistantAuthorityRevokeOutput", self._c._call("assistant.authority.revoke", input, timeout=timeout, max_retries=max_retries))
+        return cast("AssistantAuthorityRevokeOutput", self._c._call("assistant.authority.revoke", input or {}, timeout=timeout, max_retries=max_retries))
 
 
 class _PersonAssistantConfirmationNamespace:
@@ -360,9 +360,9 @@ class _AsyncPersonAssistantAuthorityNamespace:
         """Ask the person again after the thirty days end or after they disconnected your app: returns a fresh Rhover sign-in link with the consent and operations, as `assistant.connection.prepare` does. The current connection stays as it is until the person chooses Allow."""
         return cast("AssistantAuthorityRenewOutput", await self._c._call("assistant.authority.renew", input or {}, timeout=timeout, max_retries=max_retries))
 
-    async def revoke(self, input: AssistantAuthorityRevokeInput, /, *, timeout: float | None = None, max_retries: int | None = None) -> AssistantAuthorityRevokeOutput:
+    async def revoke(self, input: AssistantAuthorityRevokeInput | None = None, /, *, timeout: float | None = None, max_retries: int | None = None) -> AssistantAuthorityRevokeOutput:
         """Disconnect your app from the person's account at once, and cancel a pending connection. A deactivated partner app may still call this."""
-        return cast("AssistantAuthorityRevokeOutput", await self._c._call("assistant.authority.revoke", input, timeout=timeout, max_retries=max_retries))
+        return cast("AssistantAuthorityRevokeOutput", await self._c._call("assistant.authority.revoke", input or {}, timeout=timeout, max_retries=max_retries))
 
 
 class _AsyncPersonAssistantConfirmationNamespace:

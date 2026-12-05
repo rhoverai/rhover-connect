@@ -88,7 +88,9 @@ Rules that keep the SDKs honest:
 
 - No secret or real key in the repository; tests make keys up at run time (`rc-validate` flags `rho_` key shapes).
 - A secret key and a person's token are server-side credentials: the SDKs refuse to run with them in a browser.
-- Retries never risk acting twice: only `rate_limited`, or reads and changes with an `operationId`.
+- Retries never risk acting twice: only `rate_limited`, a refused token after one refresh, or reads and changes with
+  an `operationId`. The SDKs fill in an `operationId` only where the document's input requires one and no answer hands
+  one over to copy (a preview's confirmation); they never store tokens.
 - The webhook scheme stays isolated in `webhooks/scheme.ts` and `rhover/webhooks/_scheme.py`, marked provisional,
   until Rhover approves D-285; its fixed vectors are in `testdata/webhooks/`.
 

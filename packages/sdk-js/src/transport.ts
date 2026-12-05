@@ -1,7 +1,9 @@
 /** What both clients share: requests, answers, retries and pagination. */
 
+import { newOperationId } from "./config.js";
 import {
   APIError,
+  AuthenticationRequiredError,
   ConfigurationError,
   failureFromResponse,
   InvalidInputError,
@@ -27,6 +29,8 @@ export interface TransportConfig {
   maxRetries: number;
   fetch: typeof fetch;
   token: () => string | Promise<string>;
+  /** A fresh token after Rhover refused `rejected` as expired or revoked; absent, the refusal is thrown. */
+  refreshToken?: ((rejected: string) => Promise<string>) | undefined;
   operations: Readonly<Record<string, OperationInfo>>;
   clientName: string;
 }
@@ -45,15 +49,23 @@ export class Transport {
     const maxRetries = checkRetries(options.maxRetries ?? this.config.maxRetries);
     const timeoutMs = options.timeoutMs ?? this.config.timeoutMs;
     const url = this.config.baseUrl + info.path;
+    let refreshed: string | null = null;
     for (let attempt = 0; ; attempt++) {
       options.signal?.throwIfAborted();
+      const token = refreshed ?? (await this.config.token());
       let error: unknown;
       try {
-        return await this.send(operation, url, body, timeoutMs, options.signal);
+        return await this.send(operation, url, body, token, timeoutMs, options.signal);
       } catch (e) {
         error = e;
       }
       if (options.signal?.aborted) throw error;
+      if (error instanceof AuthenticationRequiredError && this.config.refreshToken && refreshed === null) {
+        // Once per call: the repeat sends the same body (and operationId) with the new token.
+        refreshed = await this.config.refreshToken(token);
+        attempt--;
+        continue;
+      }
       const delay = retryDelay(info, attempt, maxRetries, error);
       if (delay === null) throw error;
       await sleep(delay * 1000, options.signal);
@@ -83,6 +95,7 @@ export class Transport {
     operation: string,
     url: string,
     body: string,
+    token: string,
     timeoutMs: number,
     signal: AbortSignal | undefined,
   ): Promise<unknown> {
@@ -92,7 +105,7 @@ export class Transport {
     try {
       response = await this.config.fetch(url, {
         method: "POST",
-        headers: headers(await this.config.token()),
+        headers: headers(token),
         body,
         redirect: "manual",
         signal: combined,
@@ -144,7 +157,9 @@ function encode(operation: string, info: OperationInfo, input: unknown): string 
   if (!isRecord(input)) {
     throw new ConfigurationError(`${operation}: the input must be an object.`);
   }
-  const body = JSON.stringify(input);
+  const body = JSON.stringify(
+    info.autoOperationId && input.operationId === undefined ? { ...input, operationId: newOperationId() } : input,
+  );
   const size = new TextEncoder().encode(body).byteLength;
   if (size > info.maxBodyBytes) {
     throw new InvalidInputError({

@@ -18,7 +18,19 @@ Tests steer it through a small control API under ``/__mock/``:
   ``{"status", "body", "headers"}`` or ``{"drop": true}`` (close the
   connection without answering);
 - ``GET /__mock/requests`` lists the requests received;
+- ``POST /__mock/expire`` ``{"accessToken"}`` makes Rhover refuse that
+  access token from now on (``authentication_required``), as it does once a
+  token expires;
 - ``POST /__mock/reset`` clears faults, requests and state.
+
+It also plays the OAuth side a partner app signs people in with: Rhover's
+protected-resource metadata (``/.well-known/oauth-protected-resource/mcp``,
+validated against the document), and an authorization server under
+``/oauth`` (RFC 8414 metadata, ``/oauth/authorize`` that approves at once by
+redirecting with a code, and ``/oauth/token`` for the authorization-code
+grant with PKCE S256 and the refresh-token grant, rotating refresh tokens).
+Any client id works; a client secret, when sent, must be
+``MOCK_CLIENT_SECRET``.
 
 Run it with ``uv run rc-sdk mock`` (prints its URL), or start ``MockServer``
 in a test.
@@ -26,11 +38,13 @@ in a test.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import copy
 import hashlib
 import json
 import re
+import secrets
 import socket
 import threading
 import uuid
@@ -39,6 +53,7 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
@@ -96,6 +111,10 @@ PARTNER_OPERATIONS = [
     "request.own.operation.get",
 ]
 STATES = ["sent", "accepted", "contact_confirmed", "ended"]
+PRM_PATH = "/.well-known/oauth-protected-resource/mcp"
+ASM_PATH = "/.well-known/oauth-authorization-server/oauth"
+MOCK_CLIENT_SECRET = "mock-client-secret"  # noqa: S105 (a made-up test value)
+ACCESS_TOKEN_SECONDS = 3600
 
 
 def iso(t: datetime) -> str:
@@ -126,6 +145,9 @@ class World:
         self.requests: dict[str, list[dict]] = {}
         self.operations: dict[str, tuple[str, dict]] = {}
         self.confirmations: dict[str, dict] = {}
+        self.codes: dict[str, dict] = {}
+        self.refresh_tokens: dict[str, dict] = {}
+        self.expired: set[str] = set()
 
     def person_requests(self, token: str) -> list[dict]:
         if token not in self.requests:
@@ -517,6 +539,111 @@ class Handlers:
         return result
 
 
+def oauth_error(status: int, error: str, description: str) -> tuple[int, dict, dict]:
+    return status, {"error": error, "error_description": description}, {}
+
+
+class OAuth:
+    """The authorization server's side: metadata, authorization and the token endpoint."""
+
+    def __init__(self, world: World, url: str) -> None:
+        self.world = world
+        self.url = url
+        self.issuer = f"{url}/oauth"
+        self.resource = f"{url}/mcp"
+
+    def protected_resource(self) -> dict:
+        return {
+            "resource": self.resource,
+            "authorization_servers": [self.issuer],
+            "scopes_supported": ["openid", "profile", "email", "offline_access"],
+            "bearer_methods_supported": ["header"],
+        }
+
+    def metadata(self) -> dict:
+        return {
+            "issuer": self.issuer,
+            "authorization_endpoint": f"{self.issuer}/authorize",
+            "token_endpoint": f"{self.issuer}/token",
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code", "refresh_token"],
+            "code_challenge_methods_supported": ["S256"],
+            "token_endpoint_auth_methods_supported": ["none", "client_secret_post", "client_secret_basic"],
+        }
+
+    def authorize(self, query: dict[str, str]) -> tuple[int, dict, dict]:
+        """The person approves at once: redirect to the client with a code."""
+        for name in ("client_id", "redirect_uri", "code_challenge", "state"):
+            if not query.get(name):
+                return oauth_error(400, "invalid_request", f"{name} is required.")
+        if query.get("response_type") != "code":
+            return oauth_error(400, "unsupported_response_type", "Only response_type=code.")
+        if query.get("code_challenge_method") != "S256":
+            return oauth_error(400, "invalid_request", "PKCE with code_challenge_method=S256 is required.")
+        if query.get("resource") != self.resource:
+            return oauth_error(400, "invalid_target", f"resource must be {self.resource}.")
+        code = "mcode_" + secrets.token_urlsafe(24)
+        self.world.codes[code] = {
+            "client_id": query["client_id"],
+            "redirect_uri": query["redirect_uri"],
+            "challenge": query["code_challenge"],
+            "scope": query.get("scope", ""),
+        }
+        separator = "&" if urlsplit(query["redirect_uri"]).query else "?"
+        location = query["redirect_uri"] + separator + urlencode({"code": code, "state": query["state"]})
+        return 302, {}, {"Location": location}
+
+    def token(self, form: dict[str, str], headers: dict[str, str]) -> tuple[int, dict, dict]:
+        client_id, secret = form.get("client_id"), form.get("client_secret")
+        basic = headers.get("authorization", "")
+        if basic.startswith("Basic "):
+            try:
+                pair = base64.b64decode(basic[len("Basic ") :], validate=True).decode()
+            except ValueError:
+                return oauth_error(401, "invalid_client", "Malformed Basic credentials.")
+            raw_id, _, raw_secret = pair.partition(":")
+            client_id, secret = unquote_plus(raw_id), unquote_plus(raw_secret)
+        if not client_id:
+            return oauth_error(401, "invalid_client", "client_id is required.")
+        if secret is not None and secret != MOCK_CLIENT_SECRET:
+            return oauth_error(401, "invalid_client", "Unknown client secret.")
+        if form.get("resource") != self.resource:
+            return oauth_error(400, "invalid_target", f"resource must be {self.resource}.")
+        grant = form.get("grant_type")
+        if grant == "authorization_code":
+            code = self.world.codes.pop(form.get("code", ""), None)
+            if code is None or code["client_id"] != client_id:
+                return oauth_error(400, "invalid_grant", "Unknown or used authorization code.")
+            if code["redirect_uri"] != form.get("redirect_uri"):
+                return oauth_error(400, "invalid_grant", "redirect_uri differs from the authorization request.")
+            verifier = form.get("code_verifier", "")
+            challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+            if not verifier or challenge != code["challenge"]:
+                return oauth_error(400, "invalid_grant", "code_verifier does not match the code_challenge.")
+            return self.issue(client_id, code["scope"])
+        if grant == "refresh_token":
+            held = self.world.refresh_tokens.pop(form.get("refresh_token", ""), None)
+            if held is None or held["client_id"] != client_id:
+                return oauth_error(400, "invalid_grant", "Unknown, used or revoked refresh token.")
+            return self.issue(client_id, held["scope"])
+        return oauth_error(400, "unsupported_grant_type", "authorization_code or refresh_token.")
+
+    def issue(self, client_id: str, scope: str) -> tuple[int, dict, dict]:
+        refresh = "mrt_" + secrets.token_urlsafe(24)
+        self.world.refresh_tokens[refresh] = {"client_id": client_id, "scope": scope}
+        return (
+            200,
+            {
+                "access_token": "mat_" + secrets.token_urlsafe(24),
+                "token_type": "Bearer",
+                "expires_in": ACCESS_TOKEN_SECONDS,
+                "refresh_token": refresh,
+                "scope": scope,
+            },
+            {"Cache-Control": "no-store"},
+        )
+
+
 class MockServer:
     """The mock, on a loopback port, in a background thread."""
 
@@ -574,7 +701,8 @@ class MockServer:
                     with server.lock:
                         self.send(200, list(server.log), {})
                     return
-                self.send(*failure(404, "invalid_input", "No such route."))
+                answer = server.oauth_get(self.path, dict(self.headers.items()))
+                self.send(*(answer or failure(404, "invalid_input", "No such route.")))
 
             def do_POST(self) -> None:  # noqa: N802
                 length = int(self.headers.get("Content-Length") or 0)
@@ -582,6 +710,14 @@ class MockServer:
                 if self.path == "/__mock/reset":
                     server.reset()
                     self.send(200, {"ok": True}, {})
+                    return
+                if self.path == "/__mock/expire":
+                    with server.lock:
+                        server.world.expired.add(json.loads(raw)["accessToken"])
+                    self.send(200, {"ok": True}, {})
+                    return
+                if self.path == "/oauth/token":
+                    self.send(*server.oauth_token(dict(self.headers.items()), raw))
                     return
                 if self.path == "/__mock/faults":
                     spec = json.loads(raw)
@@ -609,7 +745,7 @@ class MockServer:
             do_PATCH = do_PUT
 
             def send(self, status: int, body: Any, headers: dict) -> None:
-                data = json.dumps(body).encode()
+                data = json.dumps(body).encode() if status != 302 else b""
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -644,20 +780,53 @@ class MockServer:
         self.stop()
 
     # ---------------------------------------------------------------------
+    def record(self, path: str, headers: dict[str, str], raw: bytes, op: openapi.Operation | None = None) -> None:
+        self.log.append(
+            {
+                "path": path,
+                "headers": headers,
+                "body": raw.decode("utf-8", "replace"),
+                "operation": op.name if op else None,
+                "family": op.family if op else None,
+            }
+        )
+
+    def oauth_get(self, target: str, headers: dict[str, str]) -> tuple[int, Any, dict] | None:
+        """Rhover's protected-resource metadata and the authorization server's GET routes."""
+        parts = urlsplit(target)
+        lower = {k.lower(): v for k, v in headers.items()}
+        with self.lock:
+            oauth = OAuth(self.world, self.url)
+            if parts.path not in (PRM_PATH, ASM_PATH, "/oauth/authorize"):
+                return None
+            self.record(target, lower, b"")
+            if parts.path == PRM_PATH:
+                body = oauth.protected_resource()
+                pointer = "paths/" + PRM_PATH.replace("/", "~1") + "/get/responses/200/content/application~1json/schema"
+                schema = Draft202012Validator({"$ref": f"{DOC_URI}#/{pointer}"}, registry=self.registry)
+                errors = list(schema.iter_errors(body))
+                if errors:
+                    return 500, {"error": "server_error", "error_description": errors[0].message}, {}
+                return 200, body, {}
+            if parts.path == ASM_PATH:
+                return 200, oauth.metadata(), {}
+            return oauth.authorize(dict(parse_qsl(parts.query)))
+
+    def oauth_token(self, headers: dict[str, str], raw: bytes) -> tuple[int, Any, dict]:
+        lower = {k.lower(): v for k, v in headers.items()}
+        with self.lock:
+            self.record("/oauth/token", lower, raw)
+            if not lower.get("content-type", "").startswith("application/x-www-form-urlencoded"):
+                return oauth_error(400, "invalid_request", "Send application/x-www-form-urlencoded.")
+            form = dict(parse_qsl(raw.decode("utf-8", "replace")))
+            return OAuth(self.world, self.url).token(form, lower)
+
     def answer(self, path: str, headers: dict[str, str], authorization: list[str] | None, raw: bytes):
         """(status, body, headers) for one request, or None to drop the connection."""
         lower = {k.lower(): v for k, v in headers.items()}
         op = self.routes.get(path)
         with self.lock:
-            self.log.append(
-                {
-                    "path": path,
-                    "headers": lower,
-                    "body": raw.decode("utf-8", "replace"),
-                    "operation": op.name if op else None,
-                    "family": op.family if op else None,
-                }
-            )
+            self.record(path, lower, raw, op)
             if op is not None:
                 queue = self.faults.get(op.key)
                 if queue:
@@ -722,6 +891,13 @@ class MockServer:
         else:
             if token.startswith("rho_") or not token.strip():
                 raise Refusal(*unknown)
+            if token in self.world.expired:
+                raise Refusal(
+                    401,
+                    "authentication_required",
+                    "Refresh the access token, or sign the person in again.",
+                    reason="token_expired",
+                )
             if "origin" in headers:
                 raise Refusal(403, "denied", "Call Rhover from your server.", reason="browser_origin")
         env = headers.get("rhover-environment")

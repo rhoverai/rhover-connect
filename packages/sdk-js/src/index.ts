@@ -3,9 +3,12 @@
  *
  * - `Rhover`: an app's own calls with its secret key (`rho_live_sk_`
  *   production, `rho_test_sk_` sandbox). Server-side only.
- * - `RhoverForPerson`: a partner app acting for one person, with the access
- *   token the person granted through Rhover sign-in. Server-side only.
- * - `webhooks.verify`: check a webhook delivery (provisional scheme).
+ * - `Rhover.forPerson` (`RhoverForPerson`): a partner app acting for one
+ *   person, with the access token the person granted through Rhover sign-in,
+ *   renewed through your `refresh` function. Server-side only.
+ * - `RhoverOAuth`: sign the person in (discovery, PKCE, code exchange, refresh).
+ * - `webhooks.verify`: check a webhook delivery, with replay protection
+ *   (provisional scheme).
  */
 
 export {
@@ -44,6 +47,13 @@ export {
 } from "./errors.js";
 export type * from "./generated/operations.js";
 export { APP_OPERATIONS, CONTRACT_VERSION, FAILURE_CODES, PERSON_OPERATIONS } from "./generated/operations.js";
+export {
+  type AuthorizationRequest,
+  OAuthError,
+  RhoverOAuth,
+  type RhoverOAuthOptions,
+  type TokenSet,
+} from "./oauth.js";
 export type { ClientOptions, RequestOptions } from "./options.js";
 export { VERSION } from "./version.js";
 export * as webhooks from "./webhooks/index.js";

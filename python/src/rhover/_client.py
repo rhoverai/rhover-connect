@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
+import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from typing import Any
@@ -22,12 +23,22 @@ from ._config import (
     refuse_browser,
     resolve_base_url,
 )
-from ._errors import APIError, ConfigurationError, RhoverConnectionError, RhoverTimeoutError
+from ._errors import (
+    APIError,
+    AuthenticationRequiredError,
+    ConfigurationError,
+    RhoverConnectionError,
+    RhoverTimeoutError,
+)
 from ._generated.namespaces import AppOperations, AsyncAppOperations, AsyncPersonOperations, PersonOperations
 from ._generated.operations import APP_OPERATIONS, PERSON_OPERATIONS, OperationInfo
 
 TokenSource = str | Callable[[], str]
 AsyncTokenSource = str | Callable[[], str] | Callable[[], Awaitable[str]]
+#: Called when Rhover refuses the access token: renew it, store the new
+#: tokens yourself, and return the new access token.
+Refresh = Callable[[], str]
+AsyncRefresh = Callable[[], str] | Callable[[], Awaitable[str]]
 
 
 def _secret_key(secret_key: str | None) -> tuple[str, Mode]:
@@ -71,9 +82,12 @@ class _SyncBase:
         timeout: float,
         max_retries: int,
         http_client: httpx.Client | None,
+        refresh: Refresh | None = None,
     ) -> None:
         self.base_url = base_url
         self._token = token
+        self._refresh = _check_refresh(refresh)
+        self._refresh_lock = threading.Lock()
         self._timeout = timeout
         self._max_retries = t.check_retries(max_retries)
         self._owns_http = http_client is None
@@ -81,6 +95,17 @@ class _SyncBase:
 
     def _bearer(self) -> str:
         return self._token if isinstance(self._token, str) else _check_token(self._token())
+
+    def _renewed(self, rejected: str, refresh: Refresh) -> str:
+        """A token to repeat the call with, refreshing at most once for concurrent callers."""
+        with self._refresh_lock:
+            current = self._bearer()
+            if current != rejected:
+                return current
+            fresh = _check_token(refresh())
+            if isinstance(self._token, str):
+                self._token = fresh
+            return fresh
 
     def _call(
         self, operation: str, input: Mapping[str, Any], /, *, timeout: float | None, max_retries: int | None
@@ -90,12 +115,14 @@ class _SyncBase:
         retries = self._max_retries if max_retries is None else t.check_retries(max_retries)
         url = self.base_url + info.path
         attempt = 0
+        renewed: str | None = None
         while True:
+            token = renewed if renewed is not None else self._bearer()
             try:
                 response = self._http.post(
                     url,
                     content=body,
-                    headers=t.headers(self._bearer()),
+                    headers=t.headers(token),
                     timeout=self._timeout if timeout is None else timeout,
                 )
                 return t.decode(operation, response)
@@ -103,6 +130,10 @@ class _SyncBase:
                 error: Exception = exc
             except APIError as exc:
                 error = exc
+            if isinstance(error, AuthenticationRequiredError) and self._refresh is not None and renewed is None:
+                # Once per call: the repeat sends the same body (and operationId) with the new token.
+                renewed = self._renewed(token, self._refresh)
+                continue
             delay = t.retry_delay(info, attempt, retries, error)
             if delay is None:
                 raise _surface(operation, error) from (error if not isinstance(error, APIError) else None)
@@ -144,9 +175,12 @@ class _AsyncBase:
         timeout: float,
         max_retries: int,
         http_client: httpx.AsyncClient | None,
+        refresh: AsyncRefresh | None = None,
     ) -> None:
         self.base_url = base_url
         self._token = token
+        self._refresh = _check_refresh(refresh)
+        self._refresh_lock = asyncio.Lock()
         self._timeout = timeout
         self._max_retries = t.check_retries(max_retries)
         self._owns_http = http_client is None
@@ -155,10 +189,18 @@ class _AsyncBase:
     async def _bearer(self) -> str:
         if isinstance(self._token, str):
             return self._token
-        value = self._token()
-        if inspect.isawaitable(value):
-            value = await value
-        return _check_token(value)
+        return _check_token(await _resolve(self._token()))
+
+    async def _renewed(self, rejected: str, refresh: AsyncRefresh) -> str:
+        """A token to repeat the call with, refreshing at most once for concurrent callers."""
+        async with self._refresh_lock:
+            current = await self._bearer()
+            if current != rejected:
+                return current
+            fresh = _check_token(await _resolve(refresh()))
+            if isinstance(self._token, str):
+                self._token = fresh
+            return fresh
 
     async def _call(
         self, operation: str, input: Mapping[str, Any], /, *, timeout: float | None, max_retries: int | None
@@ -168,12 +210,14 @@ class _AsyncBase:
         retries = self._max_retries if max_retries is None else t.check_retries(max_retries)
         url = self.base_url + info.path
         attempt = 0
+        renewed: str | None = None
         while True:
+            token = renewed if renewed is not None else await self._bearer()
             try:
                 response = await self._http.post(
                     url,
                     content=body,
-                    headers=t.headers(await self._bearer()),
+                    headers=t.headers(token),
                     timeout=self._timeout if timeout is None else timeout,
                 )
                 return t.decode(operation, response)
@@ -181,6 +225,10 @@ class _AsyncBase:
                 error: Exception = exc
             except APIError as exc:
                 error = exc
+            if isinstance(error, AuthenticationRequiredError) and self._refresh is not None and renewed is None:
+                # Once per call: the repeat sends the same body (and operationId) with the new token.
+                renewed = await self._renewed(token, self._refresh)
+                continue
             delay = t.retry_delay(info, attempt, retries, error)
             if delay is None:
                 raise _surface(operation, error) from (error if not isinstance(error, APIError) else None)
@@ -209,6 +257,16 @@ class _AsyncBase:
 
     async def __aexit__(self, *exc: object) -> None:
         await self.aclose()
+
+
+def _check_refresh(refresh: Any) -> Any:
+    if refresh is not None and not callable(refresh):
+        raise ConfigurationError("refresh must be a function that returns a new access token.")
+    return refresh
+
+
+async def _resolve(value: Any) -> Any:
+    return await value if inspect.isawaitable(value) else value
 
 
 def _surface(operation: str, error: Exception) -> Exception:
@@ -257,6 +315,33 @@ class Rhover(_SyncBase, AppOperations):
         )
         self._bind_operations(self)
 
+    @staticmethod
+    def for_person(
+        access_token: TokenSource,
+        *,
+        refresh: Refresh | None = None,
+        base_url: str | None = None,
+        timeout: float = DEFAULT_TIMEOUT,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        http_client: httpx.Client | None = None,
+    ) -> RhoverForPerson:
+        """A partner app's client acting for one person (``RhoverForPerson``).
+
+        ``access_token`` is the token the person granted your app (see
+        ``RhoverOAuth``); ``refresh`` renews it when Rhover refuses it.
+
+        >>> person = Rhover.for_person(tokens.access_token, refresh=renew)
+        >>> person.request.own.match({"matter": matter, "matching": {"kind": "rotation"}})  # operationId filled in
+        """
+        return RhoverForPerson(
+            access_token,
+            refresh=refresh,
+            base_url=base_url,
+            timeout=timeout,
+            max_retries=max_retries,
+            http_client=http_client,
+        )
+
     def __repr__(self) -> str:
         return f"Rhover(mode={self.mode!r}, base_url={self.base_url!r})"
 
@@ -287,6 +372,26 @@ class AsyncRhover(_AsyncBase, AsyncAppOperations):
         )
         self._bind_operations(self)
 
+    @staticmethod
+    def for_person(
+        access_token: AsyncTokenSource,
+        *,
+        refresh: AsyncRefresh | None = None,
+        base_url: str | None = None,
+        timeout: float = DEFAULT_TIMEOUT,
+        max_retries: int = DEFAULT_MAX_RETRIES,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> AsyncRhoverForPerson:
+        """``Rhover.for_person`` for ``asyncio`` (``AsyncRhoverForPerson``); ``refresh`` may be async."""
+        return AsyncRhoverForPerson(
+            access_token,
+            refresh=refresh,
+            base_url=base_url,
+            timeout=timeout,
+            max_retries=max_retries,
+            http_client=http_client,
+        )
+
     def __repr__(self) -> str:
         return f"AsyncRhover(mode={self.mode!r}, base_url={self.base_url!r})"
 
@@ -296,8 +401,17 @@ class RhoverForPerson(_SyncBase, PersonOperations):
 
     The person signed in to Rhover through your app's OAuth client and
     allowed it on Rhover; the token carries only what they allowed. Pass the
-    token, or a function that returns a current one (called for every
-    request, so it can refresh).
+    token, or a function that returns the current one (called for every
+    request).
+
+    ``refresh`` is called when Rhover refuses the token
+    (``authentication_required``, for example because it expired): renew it,
+    usually with ``RhoverOAuth.refresh(refresh_token)``, store the new tokens
+    yourself, and return the new access token; the call is then repeated once
+    with it. The SDK stores no tokens; concurrent calls share one refresh.
+
+    Change operations that need a fresh ``operationId`` get one when the input
+    has none; pass your own to repeat an identical request later.
     """
 
     _operations = PERSON_OPERATIONS
@@ -307,6 +421,7 @@ class RhoverForPerson(_SyncBase, PersonOperations):
         self,
         access_token: TokenSource,
         *,
+        refresh: Refresh | None = None,
         base_url: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         max_retries: int = DEFAULT_MAX_RETRIES,
@@ -318,6 +433,7 @@ class RhoverForPerson(_SyncBase, PersonOperations):
             timeout=timeout,
             max_retries=max_retries,
             http_client=http_client,
+            refresh=refresh,
         )
         self._bind_operations(self)
 
@@ -331,7 +447,7 @@ class RhoverForPerson(_SyncBase, PersonOperations):
 
 
 class AsyncRhoverForPerson(_AsyncBase, AsyncPersonOperations):
-    """``RhoverForPerson`` for ``asyncio``; the token function may be async."""
+    """``RhoverForPerson`` for ``asyncio``; the token and ``refresh`` functions may be async."""
 
     _operations = PERSON_OPERATIONS
     _client_name = "person client (AsyncRhoverForPerson)"
@@ -340,6 +456,7 @@ class AsyncRhoverForPerson(_AsyncBase, AsyncPersonOperations):
         self,
         access_token: AsyncTokenSource,
         *,
+        refresh: AsyncRefresh | None = None,
         base_url: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         max_retries: int = DEFAULT_MAX_RETRIES,
@@ -351,6 +468,7 @@ class AsyncRhoverForPerson(_AsyncBase, AsyncPersonOperations):
             timeout=timeout,
             max_retries=max_retries,
             http_client=http_client,
+            refresh=refresh,
         )
         self._bind_operations(self)
 

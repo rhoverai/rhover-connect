@@ -176,10 +176,9 @@ def _doc(op: Operation) -> str:
 
 
 def _input_required(op: Operation) -> bool:
-    members = op.input.members if isinstance(op.input, Union) else (op.input,)
-    return any(isinstance(m, Object) and any(p.required for p in m.props) for m in members) or isinstance(
-        op.input, Union
-    )
+    inp = op.sdk_input
+    members = inp.members if isinstance(inp, Union) else (inp,)
+    return any(isinstance(m, Object) and any(p.required for p in m.props) for m in members) or isinstance(inp, Union)
 
 
 def generate_ts(repo: Path, api: Api) -> str:
@@ -207,7 +206,7 @@ def generate_ts(repo: Path, api: Api) -> str:
         for op in ops:
             prefix = type_prefix(op)
             out += ts_comment(f"Input of `{op.name}` ({family} route).", "")
-            out.append(f"export type {prefix}Input = {ts_type(op.input)};")
+            out.append(f"export type {prefix}Input = {ts_type(op.sdk_input)};")
             out += ts_comment(f"Output of `{op.name}` ({family} route).", "")
             out.append(f"export type {prefix}Output = {ts_type(op.output)};")
             out.append("")
@@ -228,8 +227,9 @@ def generate_ts(repo: Path, api: Api) -> str:
         for op in ops:
             out.append(
                 f"  {json.dumps(op.name)}: {{ path: {json.dumps(op.path)}, mutation: {_js(op.mutation)}, "
-                f"idempotent: {_js(op.idempotent)}, paginated: {_js(op.paginated)}, "
-                f"provisional: {_js(op.provisional)}, maxBodyBytes: {op.max_body_bytes} }},"
+                f"idempotent: {_js(op.idempotent)}, autoOperationId: {_js(op.auto_operation_id)}, "
+                f"paginated: {_js(op.paginated)}, provisional: {_js(op.provisional)}, "
+                f"maxBodyBytes: {op.max_body_bytes} }},"
             )
         out.append(f"}} as const satisfies Record<keyof {iface}, OperationInfo>;")
         out.append("")
@@ -262,6 +262,8 @@ def generate_ts(repo: Path, api: Api) -> str:
                 "  readonly mutation: boolean;",
                 "  /** Safe to repeat: a read, or a mutation deduplicated by a required `operationId`. */",
                 "  readonly idempotent: boolean;",
+                "  /** The SDK sends a fresh `operationId` when the input has none. */",
+                "  readonly autoOperationId: boolean;",
                 "  /** Cursor pagination: input `cursor`, output `items`, `hasMore` and `cursor`. */",
                 "  readonly paginated: boolean;",
                 "  /** Described by the SDK's overlay, not yet by Rhover's published document. */",
@@ -384,7 +386,7 @@ def generate_py_types(repo: Path, api: Api) -> str:
         py_root(t, name, types, f"The `{name}` schema.")
     for op in api.operations:
         prefix = type_prefix(op)
-        py_root(op.input, prefix + "Input", types, f"Input of ``{op.name}`` ({op.family} route).")
+        py_root(op.sdk_input, prefix + "Input", types, f"Input of ``{op.name}`` ({op.family} route).")
         py_root(op.output, prefix + "Output", types, f"Output of ``{op.name}`` ({op.family} route).")
     head = [
         _py_header(repo, api),
@@ -430,6 +432,7 @@ def generate_py_operations(repo: Path, api: Api) -> str:
         "    path: str",
         "    mutation: bool",
         "    idempotent: bool",
+        "    auto_operation_id: bool",
         "    paginated: bool",
         "    provisional: bool",
         "    max_body_bytes: int",
@@ -445,7 +448,7 @@ def generate_py_operations(repo: Path, api: Api) -> str:
         for op in api.family(family):
             lines.append(
                 f"    {json.dumps(op.name)}: OperationInfo({json.dumps(op.path)}, {op.mutation}, {op.idempotent}, "
-                f"{op.paginated}, {op.provisional}, {op.max_body_bytes}),"
+                f"{op.auto_operation_id}, {op.paginated}, {op.provisional}, {op.max_body_bytes}),"
             )
         lines.append("}")
         lines.append("")
@@ -680,7 +683,7 @@ def surface(api: Api) -> dict:
     ops = {}
     for op in api.operations:
         fields: dict = {}
-        flatten(op.input, "input", True, api.schemas, fields)
+        flatten(op.sdk_input, "input", True, api.schemas, fields)
         flatten(op.output, "output", True, api.schemas, fields)
         ops[op.key] = {
             "path": op.path,

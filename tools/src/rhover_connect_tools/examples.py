@@ -9,9 +9,14 @@ never show code that CI does not run.
 ``rc-sdk examples`` checks every embed, then runs each example against the
 local mock (``mock.py``) with the environment a developer would set against
 the sandbox: ``RHOVER_SECRET_KEY``, ``RHOVER_BASE_URL`` and, for person
-examples, ``RHOVER_ACCESS_TOKEN``. A webhook receiver example is started, sent
-one correctly signed delivery (it must answer 2xx) and one tampered delivery
-(it must answer 400), then stopped.
+examples, ``RHOVER_ACCESS_TOKEN`` and ``RHOVER_CLIENT_ID``. A webhook receiver
+example is started, sent one correctly signed delivery (it must answer 2xx),
+the same delivery again (2xx, and handled only once) and one tampered delivery
+(it must answer 400), then stopped. A sign-in example (``kind = "oauth-app"``)
+is started and walked through as a browser would: ``/connect`` must redirect to
+the mock's authorization server, which redirects back to the example's
+callback with a code; the callback must answer 2xx (and 400 for a state it did
+not issue).
 """
 
 from __future__ import annotations
@@ -27,12 +32,14 @@ import shlex
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import openapi
 from .mock import MockServer
@@ -46,7 +53,7 @@ BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 class Example:
     path: str
     run: list[str]
-    kind: str  # script | webhook-receiver
+    kind: str  # script | webhook-receiver | oauth-app
     language: str
     expect: str = ""
 
@@ -119,12 +126,15 @@ def run_examples(repo: Path, only: str | None = None, verbose: bool = False) -> 
                 "RHOVER_SECRET_KEY": example_key("test"),
                 "RHOVER_BASE_URL": mock.url,
                 "RHOVER_ACCESS_TOKEN": "example-person-token",
+                "RHOVER_CLIENT_ID": "client_example",
                 "NO_COLOR": "1",
             }
             cmd = [part.replace("{path}", ex.path) for part in ex.run]
             started = time.monotonic()
             if ex.kind == "webhook-receiver":
                 problem = _run_receiver(repo, cmd, env)
+            elif ex.kind == "oauth-app":
+                problem = _run_oauth_app(repo, cmd, env, ex.expect)
             else:
                 problem = _run_script(repo, cmd, env, ex.expect, verbose)
             took = time.monotonic() - started
@@ -156,50 +166,132 @@ def _post(url: str, body: bytes, headers: dict) -> int:
         return exc.code
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+def _get(url: str, headers: dict | None = None) -> tuple[int, dict[str, str]]:
+    """GET without following redirects: the status and the answer's headers."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    request = urllib.request.Request(url, headers=headers or {})
+    try:
+        with opener.open(request, timeout=10) as response:
+            return response.status, dict(response.headers.items())
+    except urllib.error.HTTPError as exc:
+        return exc.code, dict(exc.headers.items())
+
+
+def _start(repo: Path, cmd: list[str], env: dict, port: int) -> tuple[subprocess.Popen, str | None]:
+    """Start a server example and wait until it listens on the port."""
+    proc = subprocess.Popen(cmd, cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            return proc, f"it exited early ({proc.returncode})"
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return proc, None
+        except OSError:
+            time.sleep(0.1)
+    return proc, "it did not start listening"
+
+
+def _stop(proc: subprocess.Popen) -> str:
+    """Stop a server example; its output."""
+    proc.terminate()
+    try:
+        out, _ = proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, _ = proc.communicate()
+    return out or ""
+
+
 def _run_receiver(repo: Path, cmd: list[str], env: dict) -> str | None:
     port = _free_port()
     secret = "whsec_" + base64.b64encode(secrets.token_bytes(32)).decode()
-    proc = subprocess.Popen(
-        cmd,
-        cwd=repo,
-        env={**env, "PORT": str(port), "RHOVER_WEBHOOK_SECRET": secret},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    url = f"http://127.0.0.1:{port}/webhooks/rhover"
-    try:
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            if proc.poll() is not None:
-                return f"the receiver exited early ({proc.returncode})"
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-                    break
-            except OSError:
-                time.sleep(0.1)
-        else:
-            return "the receiver did not start listening"
-        body = json.dumps(
-            {"id": "evt_example", "type": "webhook.test", "createdAt": "2026-12-05T12:00:00Z", "data": {}}
-        ).encode()
-        now = int(time.time())
-        headers = {
-            "Content-Type": "application/json",
-            "webhook-id": "evt_example",
-            "webhook-timestamp": str(now),
-            "webhook-signature": sign(secret, "evt_example", now, body),
+    with tempfile.TemporaryDirectory() as tmp:
+        receiver_env = {
+            **env,
+            "PORT": str(port),
+            "RHOVER_WEBHOOK_SECRET": secret,
+            "RHOVER_WEBHOOK_DB": str(Path(tmp) / "webhooks.sqlite"),
         }
-        good = _post(url, body, headers)
-        if not 200 <= good < 300:
-            return f"a correctly signed delivery got HTTP {good}"
-        bad = _post(url, body.replace(b"webhook.test", b"webhook.fake"), headers)
-        if bad != 400:
-            return f"a tampered delivery got HTTP {bad}, not 400"
-        return None
-    finally:
-        proc.terminate()
+        proc, problem = _start(repo, cmd, receiver_env, port)
         try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+            if problem:
+                return f"the receiver: {problem}"
+            problem = _deliver(f"http://127.0.0.1:{port}/webhooks/rhover", secret)
+        finally:
+            out = _stop(proc)
+        if problem:
+            sys.stdout.write(out)
+            return problem
+        handled = [line for line in out.splitlines() if line.startswith("event evt_example")]
+        if len(handled) != 1:
+            sys.stdout.write(out)
+            return f"the delivery was handled {len(handled)} times, not once"
+        return None
+
+
+def _deliver(url: str, secret: str) -> str | None:
+    body = json.dumps(
+        {"id": "evt_example", "type": "webhook.test", "createdAt": "2026-12-05T12:00:00Z", "data": {}}
+    ).encode()
+    now = int(time.time())
+    headers = {
+        "Content-Type": "application/json",
+        "webhook-id": "evt_example",
+        "webhook-timestamp": str(now),
+        "webhook-signature": sign(secret, "evt_example", now, body),
+    }
+    good = _post(url, body, headers)
+    if not 200 <= good < 300:
+        return f"a correctly signed delivery got HTTP {good}"
+    again = _post(url, body, headers)
+    if not 200 <= again < 300:
+        return f"the same delivery sent again got HTTP {again}, not 2xx"
+    bad = _post(url, body.replace(b"webhook.test", b"webhook.fake"), headers)
+    if bad != 400:
+        return f"a tampered delivery got HTTP {bad}, not 400"
+    return None
+
+
+def _run_oauth_app(repo: Path, cmd: list[str], env: dict, expect: str) -> str | None:
+    port = _free_port()
+    app = f"http://127.0.0.1:{port}"
+    proc, started = _start(repo, cmd, {**env, "PORT": str(port)}, port)
+    try:
+        problem = f"the app: {started}" if started else _sign_in(app, env["RHOVER_BASE_URL"])
+    finally:
+        out = _stop(proc)
+    if problem is None and expect and expect not in out:
+        problem = f"output lacks {expect!r}"
+    if problem:
+        sys.stdout.write(out)
+    return problem
+
+
+def _sign_in(app: str, rhover: str) -> str | None:
+    """Walk through the sign-in as the person's browser does."""
+    status, headers = _get(f"{app}/connect")
+    authorize = headers.get("Location", "")
+    if status != 302 or not authorize.startswith(f"{rhover}/oauth/authorize?"):
+        return f"/connect answered HTTP {status}, not a redirect to Rhover's sign-in ({authorize!r})"
+    cookie = headers.get("Set-Cookie", "").split(";")[0]
+    status, headers = _get(authorize)
+    callback = headers.get("Location", "")
+    if status != 302 or not callback.startswith(f"{app}/callback?"):
+        return f"the authorization server answered HTTP {status}, not a redirect to the app ({callback!r})"
+    forged = f"{app}/callback?" + urlsplit(callback).query.replace("state=", "state=forged")
+    status, _ = _get(forged, {"Cookie": cookie} if cookie else {})
+    if status != 400:
+        return f"a callback with a state the app did not issue got HTTP {status}, not 400"
+    status, headers = _get(f"{app}/connect")
+    cookie = headers.get("Set-Cookie", "").split(";")[0]
+    status, headers = _get(headers.get("Location", ""))
+    status, _ = _get(headers.get("Location", ""), {"Cookie": cookie} if cookie else {})
+    if not 200 <= status < 300:
+        return f"the callback answered HTTP {status}"
+    return None

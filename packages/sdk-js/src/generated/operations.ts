@@ -14,6 +14,8 @@ export interface OperationInfo {
   readonly mutation: boolean;
   /** Safe to repeat: a read, or a mutation deduplicated by a required `operationId`. */
   readonly idempotent: boolean;
+  /** The SDK sends a fresh `operationId` when the input has none. */
+  readonly autoOperationId: boolean;
   /** Cursor pagination: input `cursor`, output `items`, `hasMore` and `cursor`. */
   readonly paginated: boolean;
   /** Described by the SDK's overlay, not yet by Rhover's published document. */
@@ -142,11 +144,11 @@ export interface AppOperations {
 export type AppPaginatedOperation = never;
 
 export const APP_OPERATIONS = {
-  "app.get": { path: "/v1/app/operations/app.get", mutation: false, idempotent: true, paginated: false, provisional: true, maxBodyBytes: 32768 },
-  "introduction.fee.list": { path: "/v1/app/operations/introduction.fee.list", mutation: false, idempotent: true, paginated: false, provisional: true, maxBodyBytes: 32768 },
-  "jurisdiction.list": { path: "/v1/app/operations/jurisdiction.list", mutation: false, idempotent: true, paginated: false, provisional: true, maxBodyBytes: 32768 },
-  "profession.list": { path: "/v1/app/operations/profession.list", mutation: false, idempotent: true, paginated: false, provisional: true, maxBodyBytes: 32768 },
-  "specialty.list": { path: "/v1/app/operations/specialty.list", mutation: false, idempotent: true, paginated: false, provisional: true, maxBodyBytes: 32768 },
+  "app.get": { path: "/v1/app/operations/app.get", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: true, maxBodyBytes: 32768 },
+  "introduction.fee.list": { path: "/v1/app/operations/introduction.fee.list", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: true, maxBodyBytes: 32768 },
+  "jurisdiction.list": { path: "/v1/app/operations/jurisdiction.list", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: true, maxBodyBytes: 32768 },
+  "profession.list": { path: "/v1/app/operations/profession.list", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: true, maxBodyBytes: 32768 },
+  "specialty.list": { path: "/v1/app/operations/specialty.list", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: true, maxBodyBytes: 32768 },
 } as const satisfies Record<keyof AppOperations, OperationInfo>;
 
 export type AppCall = <K extends keyof AppOperations>(name: K, input: AppOperations[K]["input"], options?: RequestOptions) => Promise<AppOperations[K]["output"]>;
@@ -257,8 +259,8 @@ export type AssistantAuthorityRenewOutput = {
 
 /** Input of `assistant.authority.revoke` (person route). */
 export type AssistantAuthorityRevokeInput = {
-  /** Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request. */
-  operationId: string;
+  /** Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request. Omit it and the SDK sends a fresh one. */
+  operationId?: string;
 };
 /** Output of `assistant.authority.revoke` (person route). */
 export type AssistantAuthorityRevokeOutput = {
@@ -435,8 +437,8 @@ export type RequestOwnMatchInput = {
     /** Optional ID of an active item from profession.list; omit for lawyer. Only lawyers are open for matching; another profession returns profession_unavailable. */
     profession?: string;
   };
-  /** Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request. */
-  operationId: string;
+  /** Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request. Omit it and the SDK sends a fresh one. */
+  operationId?: string;
 };
 /** Output of `request.own.match` (person route). */
 export type RequestOwnMatchOutput = {
@@ -534,7 +536,8 @@ export type RequestOwnOperationGetOutput = {
 /** Input of `request.own.preview` (person route). */
 export type RequestOwnPreviewInput = {
   action: "create";
-  operationId: string;
+  /** Omit it and the SDK sends a fresh one. */
+  operationId?: string;
   partnerSharing?: {
     lawyerName: boolean;
   };
@@ -621,7 +624,8 @@ export type RequestOwnPreviewInput = {
   selectionToken: string;
 } | {
   action: "stop" | "confirm_contact" | "report_no_contact";
-  operationId: string;
+  /** Omit it and the SDK sends a fresh one. */
+  operationId?: string;
   requestId: string;
 };
 /** Output of `request.own.preview` (person route). */
@@ -734,20 +738,20 @@ export interface PersonOperations {
 export type PersonPaginatedOperation = "request.own.list";
 
 export const PERSON_OPERATIONS = {
-  "assistant.authority.get": { path: "/v1/agent/operations/assistant.authority.get", mutation: false, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "assistant.authority.renew": { path: "/v1/agent/operations/assistant.authority.renew", mutation: true, idempotent: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "assistant.authority.revoke": { path: "/v1/agent/operations/assistant.authority.revoke", mutation: true, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "assistant.confirmation.get": { path: "/v1/agent/operations/assistant.confirmation.get", mutation: false, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "assistant.connection.prepare": { path: "/v1/agent/operations/assistant.connection.prepare", mutation: true, idempotent: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "jurisdiction.list": { path: "/v1/agent/operations/jurisdiction.list", mutation: false, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "profession.list": { path: "/v1/agent/operations/profession.list", mutation: false, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "request.own.confirm": { path: "/v1/agent/operations/request.own.confirm", mutation: true, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 65536 },
-  "request.own.get": { path: "/v1/agent/operations/request.own.get", mutation: false, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "request.own.list": { path: "/v1/agent/operations/request.own.list", mutation: false, idempotent: true, paginated: true, provisional: false, maxBodyBytes: 32768 },
-  "request.own.match": { path: "/v1/agent/operations/request.own.match", mutation: true, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "request.own.operation.get": { path: "/v1/agent/operations/request.own.operation.get", mutation: false, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
-  "request.own.preview": { path: "/v1/agent/operations/request.own.preview", mutation: true, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 65536 },
-  "specialty.list": { path: "/v1/agent/operations/specialty.list", mutation: false, idempotent: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "assistant.authority.get": { path: "/v1/agent/operations/assistant.authority.get", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "assistant.authority.renew": { path: "/v1/agent/operations/assistant.authority.renew", mutation: true, idempotent: false, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "assistant.authority.revoke": { path: "/v1/agent/operations/assistant.authority.revoke", mutation: true, idempotent: true, autoOperationId: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "assistant.confirmation.get": { path: "/v1/agent/operations/assistant.confirmation.get", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "assistant.connection.prepare": { path: "/v1/agent/operations/assistant.connection.prepare", mutation: true, idempotent: false, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "jurisdiction.list": { path: "/v1/agent/operations/jurisdiction.list", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "profession.list": { path: "/v1/agent/operations/profession.list", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "request.own.confirm": { path: "/v1/agent/operations/request.own.confirm", mutation: true, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 65536 },
+  "request.own.get": { path: "/v1/agent/operations/request.own.get", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "request.own.list": { path: "/v1/agent/operations/request.own.list", mutation: false, idempotent: true, autoOperationId: false, paginated: true, provisional: false, maxBodyBytes: 32768 },
+  "request.own.match": { path: "/v1/agent/operations/request.own.match", mutation: true, idempotent: true, autoOperationId: true, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "request.own.operation.get": { path: "/v1/agent/operations/request.own.operation.get", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
+  "request.own.preview": { path: "/v1/agent/operations/request.own.preview", mutation: true, idempotent: true, autoOperationId: true, paginated: false, provisional: false, maxBodyBytes: 65536 },
+  "specialty.list": { path: "/v1/agent/operations/specialty.list", mutation: false, idempotent: true, autoOperationId: false, paginated: false, provisional: false, maxBodyBytes: 32768 },
 } as const satisfies Record<keyof PersonOperations, OperationInfo>;
 
 export type PersonCall = <K extends keyof PersonOperations>(name: K, input: PersonOperations[K]["input"], options?: RequestOptions) => Promise<PersonOperations[K]["output"]>;
@@ -762,7 +766,7 @@ export function personNamespaces(call: PersonCall) {
         /** Ask the person again after the thirty days end or after they disconnected your app: returns a fresh Rhover sign-in link with the consent and operations, as `assistant.connection.prepare` does. The current connection stays as it is until the person chooses Allow. */
         renew: (input?: AssistantAuthorityRenewInput, options?: RequestOptions): Promise<AssistantAuthorityRenewOutput> => call("assistant.authority.renew", input ?? {}, options),
         /** Disconnect your app from the person's account at once, and cancel a pending connection. A deactivated partner app may still call this. */
-        revoke: (input: AssistantAuthorityRevokeInput, options?: RequestOptions): Promise<AssistantAuthorityRevokeOutput> => call("assistant.authority.revoke", input, options),
+        revoke: (input?: AssistantAuthorityRevokeInput, options?: RequestOptions): Promise<AssistantAuthorityRevokeOutput> => call("assistant.authority.revoke", input ?? {}, options),
       },
       confirmation: {
         /** Read the person's approval of a held `request.own.confirm`, with the `confirmationId` from that answer's `next.input`. `awaiting_approval`: give the person `url` and read again later; `approved`: repeat the exact confirm once, within five minutes of the person's sign-in; `declined`: nothing was sent, do not retry; `expired`: `next` asks for a new approval while the preview is current; `used`: the request was sent, follow `next` to read it. Changes nothing. */

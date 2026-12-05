@@ -230,8 +230,8 @@ class AssistantAuthorityRenewOutput(TypedDict):
 
 class AssistantAuthorityRevokeInput(TypedDict):
     """Input of ``assistant.authority.revoke`` (person route)."""
-    operationId: str
-    """Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request."""
+    operationId: NotRequired[str]
+    """Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request. Omit it and the SDK sends a fresh one."""
 
 
 class AssistantAuthorityRevokeOutput(TypedDict):
@@ -445,8 +445,8 @@ class RequestOwnMatchInput(TypedDict):
     bridge: NotRequired[RequestOwnMatchInputBridge]
     matching: RequestOwnMatchInputMatchingRotation | RequestOwnMatchInputMatchingNamed
     matter: RequestOwnMatchInputMatter
-    operationId: str
-    """Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request."""
+    operationId: NotRequired[str]
+    """Generate a fresh random UUID (version 4) for each new action; reuse it only to retry the identical request. Omit it and the SDK sends a fresh one."""
 
 
 class RequestOwnMatchOutputCandidatesItemAffiliationsItem(TypedDict):
@@ -711,7 +711,8 @@ class RequestOwnPreviewInputCreateRequest(TypedDict):
 
 class RequestOwnPreviewInputCreate(TypedDict):
     action: Literal["create"]
-    operationId: str
+    operationId: NotRequired[str]
+    """Omit it and the SDK sends a fresh one."""
     partnerSharing: NotRequired[RequestOwnPreviewInputCreatePartnerSharing]
     recipientProfileIds: list[str]
     request: RequestOwnPreviewInputCreateRequest
@@ -720,7 +721,8 @@ class RequestOwnPreviewInputCreate(TypedDict):
 
 class RequestOwnPreviewInputStopOrConfirmContactOrReportNoContact(TypedDict):
     action: Literal["stop", "confirm_contact", "report_no_contact"]
-    operationId: str
+    operationId: NotRequired[str]
+    """Omit it and the SDK sends a fresh one."""
     requestId: str
 
 

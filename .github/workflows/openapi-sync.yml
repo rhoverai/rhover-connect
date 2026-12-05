@@ -9,6 +9,13 @@ name: OpenAPI sync
 # nothing, and it never merges: a maintainer reviews the pull request, and CI
 # refuses breaking changes without the version bump they need.
 #
+# Not built yet, on purpose: the plan's pull by rhover-go release tag and the
+# SDK contract tests against Rhover's sandbox. No public sandbox exists and
+# rhover-go does not publish release snapshots, so this workflow pulls the
+# published document and tests only against the mock built from it. The
+# "Contract tests against the sandbox" step below stays disabled until both
+# exist.
+#
 # Standard GitHub-hosted runner. Nothing an outside contributor does starts
 # it: there is no pull_request trigger, a schedule runs only on the default
 # branch, and dispatch needs write access. The token can push only the sync
@@ -72,6 +79,13 @@ jobs:
           uv run mypy
           uv run pytest python/tests tools/tests
           uv run rc-sdk examples
+      # DISABLED until Rhover runs a public sandbox: run the SDK contract
+      # tests against it (an app key and a test person's tokens as secrets).
+      - name: Contract tests against the sandbox
+        if: false
+        run: |
+          echo "No sandbox contract tests exist yet: build them before enabling this step." >&2
+          exit 1
       - name: SDK surface changes
         if: steps.sync.outputs.changed == 'true'
         env:

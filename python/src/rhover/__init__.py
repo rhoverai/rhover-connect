@@ -2,9 +2,13 @@
 
 - ``Rhover`` / ``AsyncRhover``: an app's own calls with its secret key
   (``rho_live_sk_`` production, ``rho_test_sk_`` sandbox).
-- ``RhoverForPerson`` / ``AsyncRhoverForPerson``: a partner app acting for one
-  person, with the access token the person granted through Rhover sign-in.
-- ``rhover.webhooks.verify``: check a webhook delivery (provisional scheme).
+- ``Rhover.for_person`` (``RhoverForPerson`` / ``AsyncRhoverForPerson``): a
+  partner app acting for one person, with the access token the person granted
+  through Rhover sign-in, renewed through your ``refresh`` function.
+- ``RhoverOAuth`` / ``AsyncRhoverOAuth``: sign the person in (discovery, PKCE,
+  code exchange, refresh).
+- ``rhover.webhooks.verify``: check a webhook delivery, with replay protection
+  (provisional scheme).
 - ``rhover.types``: the input and output ``TypedDict`` of every operation.
 """
 
@@ -34,6 +38,7 @@ from ._errors import (
     UnsupportedRepresentativeActionError,
 )
 from ._generated.operations import CONTRACT_VERSION
+from ._oauth import AsyncRhoverOAuth, AuthorizationRequest, OAuthError, RhoverOAuth, TokenSet
 from ._version import VERSION
 
 __version__ = VERSION
@@ -43,6 +48,8 @@ __all__ = [
     "ApprovalMismatchError",
     "AsyncRhover",
     "AsyncRhoverForPerson",
+    "AsyncRhoverOAuth",
+    "AuthorizationRequest",
     "AuthenticationRequiredError",
     "CONTRACT_VERSION",
     "ConfigurationError",
@@ -53,14 +60,17 @@ __all__ = [
     "InvalidInputError",
     "LIVE_ORIGIN",
     "LawyerUnavailableError",
+    "OAuthError",
     "OperationConflictError",
     "RateLimitedError",
     "Rhover",
     "RhoverConnectionError",
     "RhoverError",
     "RhoverForPerson",
+    "RhoverOAuth",
     "RhoverTimeoutError",
     "StaleVersionError",
+    "TokenSet",
     "UnavailableError",
     "UncertainError",
     "UnexpectedResponseError",

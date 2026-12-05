@@ -20,9 +20,11 @@ Python 3.11 or later. The only dependency is [httpx](https://www.python-httpx.or
 
 - `Rhover(secret_key)`: your **app's** own calls with its secret key, `rho_live_sk_...` (production) or
   `rho_test_sk_...` (sandbox). It reads `RHOVER_SECRET_KEY` when you pass nothing. A key never acts for a person.
-- `RhoverForPerson(access_token)`: your partner app acting **for one person** who signed in to Rhover through it and
-  allowed it, with that person's OAuth access token (or a function returning a current one).
-- `AsyncRhover` and `AsyncRhoverForPerson`: the same with `await`.
+- `Rhover.for_person(access_token, refresh=...)` (a `RhoverForPerson`): your partner app acting **for one person** who
+  signed in to Rhover through it and allowed it, with that person's OAuth access token (or a function returning the
+  current one) and your function that renews it.
+- `RhoverOAuth`: signs the person in (discovery, PKCE, code exchange, refresh).
+- `AsyncRhover`, `AsyncRhover.for_person` and `AsyncRhoverOAuth`: the same with `await`.
 
 The key decides the environment: `rho_live_` calls production (`https://mcp.rhover.ai`), `rho_test_` the sandbox, whose
 API origin the developer console shows (`base_url=...` or `RHOVER_BASE_URL`). Both credentials are for servers; the SDK
@@ -60,6 +62,84 @@ Operations are methods named after the operation (`introduction.fee.list` is `rh
 and outputs are `TypedDict`s generated from Rhover's OpenAPI document (`rhover.types`), so a type checker catches a
 misspelt field; at run time they are plain dicts. `rhover.call("app.get", {})` calls any operation by name.
 
+## Signing a person in
+
+`RhoverOAuth.discover(client_id)` reads the authorization server from Rhover's protected-resource metadata
+(`/.well-known/oauth-protected-resource/mcp`) and that server's own metadata, and refuses metadata that names another
+resource or issuer, a plain `http` endpoint or no PKCE. `authorization_url` (PKCE S256, a random `state` and the
+`resource`), `exchange_code` and `refresh` do the OAuth steps; a confidential client passes `client_secret`, on your
+server only. The SDK stores no tokens. When Rhover refuses the access token as expired or revoked
+(`AuthenticationRequiredError`), the client calls your `refresh` once, shared by concurrent calls, and repeats the
+identical call with the new token.
+
+<!-- example: examples/python/sign_in.py -->
+```python
+"""A partner app signs a person in to Rhover (OAuth with PKCE), then acts for them.
+
+RHOVER_CLIENT_ID is your partner app's OAuth client id; a confidential client
+also passes client_secret (server-side only). Open
+http://127.0.0.1:3000/connect to start.
+"""
+
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from rhover import AuthorizationRequest, Rhover, RhoverOAuth, TokenSet
+
+PORT = int(os.environ.get("PORT", "3000"))
+REDIRECT_URI = f"http://127.0.0.1:{PORT}/callback"  # registered for your OAuth client
+oauth = RhoverOAuth.discover(os.environ["RHOVER_CLIENT_ID"])
+
+pending: dict[str, AuthorizationRequest] = {}  # by session id: use your session store
+tokens: dict[str, TokenSet] = {}  # by person: use your database, encrypted
+
+
+class App(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        url = urlsplit(self.path)
+        cookie = self.headers.get("Cookie", "")
+        session = cookie.removeprefix("session=") if cookie.startswith("session=") else secrets.token_urlsafe(16)
+        if url.path == "/connect":
+            # 1. Send the person to Rhover's sign-in, remembering the state and PKCE verifier.
+            request = oauth.authorization_url(redirect_uri=REDIRECT_URI)
+            pending[session] = request
+            self.send_response(302)
+            self.send_header("Location", request.url)
+            self.send_header("Set-Cookie", f"session={session}; HttpOnly; SameSite=Lax")
+            self.end_headers()
+            return
+        if url.path == "/callback":
+            # 2. Back from Rhover: check the state, then trade the code for the person's tokens.
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            started = pending.pop(session, None)
+            if started is None or query.get("state") != started.state:
+                self.send_error(400, "This sign-in did not start here.")
+                return
+            tokens[session] = oauth.exchange_code(
+                code=query.get("code", ""), code_verifier=started.code_verifier, redirect_uri=REDIRECT_URI
+            )
+
+            # 3. Act for the person. When the access token expires, refresh renews it and stores the new tokens.
+            def refresh() -> str:
+                renewed = oauth.refresh(tokens[session].refresh_token or "")
+                tokens[session] = renewed
+                return renewed.access_token
+
+            person = Rhover.for_person(lambda: tokens[session].access_token, refresh=refresh)
+            authority = person.assistant.authority.get()
+            print(f"Connected: {authority['state']}", flush=True)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(f"Connected to Rhover ({authority['state']}).".encode())
+            return
+        self.send_error(404)
+
+
+HTTPServer(("127.0.0.1", PORT), App).serve_forever()
+```
+
 ## Sending a request for a person
 
 <!-- example: examples/python/hire.py -->
@@ -67,20 +147,21 @@ misspelt field; at run time they are plain dicts. `rhover.call("app.get", {})` c
 """A partner app sends an introduction request for a person who signed in to Rhover through it.
 
 The person approves the request on Rhover itself; your app can never approve
-for them. RHOVER_ACCESS_TOKEN is the person's OAuth access token for your app.
+for them. RHOVER_ACCESS_TOKEN is the person's OAuth access token for your app
+(see sign_in.py).
 """
 
 import os
 import time
 
-from rhover import HumanActionRequiredError, RhoverForPerson, new_operation_id
+from rhover import HumanActionRequiredError, Rhover
 
-rhover = RhoverForPerson(os.environ["RHOVER_ACCESS_TOKEN"])
+rhover = Rhover.for_person(os.environ["RHOVER_ACCESS_TOKEN"])
 
 # 1. Lawyers who can take the matter, in neutral rotation (ids copied from the catalog).
+#    The SDK adds a fresh operationId; pass your own to repeat this exact request later.
 match = rhover.request.own.match(
     {
-        "operationId": new_operation_id(),
         "matter": {"practiceArea": "trademark_registration", "jurisdiction": "US-CA"},
         "matching": {"kind": "rotation"},
     }
@@ -91,7 +172,6 @@ if match["outcome"] != "matched" or match["selectionToken"] is None:
 # 2. Preview the request. Show the person all of it, and continue only if they agree.
 preview = rhover.request.own.preview(
     {
-        "operationId": new_operation_id(),
         "action": "create",
         "selectionToken": match["selectionToken"],
         "recipientProfileIds": [lawyer["profileId"] for lawyer in match["candidates"]],
@@ -104,7 +184,8 @@ preview = rhover.request.own.preview(
 )
 print(preview["preview"]["summary"])
 
-# 3. Confirm. A new request from a partner app is held until the person approves it on Rhover.
+# 3. Confirm with the preview's confirmation, byte for byte (its operationId included).
+#    A new request from a partner app is held until the person approves it on Rhover.
 confirmation = preview["confirmation"]["input"]
 try:
     rhover.request.own.confirm(confirmation)
@@ -122,8 +203,10 @@ sent = rhover.request.own.confirm(confirmation)
 print(f"Request {sent['requestId']}: {sent['outcome']}")
 ```
 
-Each change carries an `operationId` (`new_operation_id()`): Rhover answers a repeat of the identical input with the
-first result instead of acting twice, which is what makes the SDK's retries safe.
+Each change carries an `operationId`: Rhover answers a repeat of the identical input with the first result instead of
+acting twice, which is what makes the SDK's retries safe. The SDK adds a fresh one (`new_operation_id()`) when you
+leave it out, and its retries resend the identical body; pass your own to repeat an action later. A confirm sends the
+preview's confirmation input unchanged, with its `operationId`; the SDK never makes one up for it.
 
 ## Following requests, with asyncio
 
@@ -175,6 +258,13 @@ default 2) only when that cannot act twice: after `rate_limited` for any operati
 > `rhover.webhooks.verify` is the interface the SDK will keep; the scheme behind it (Standard Webhooks) may change
 > before Rhover sends its first webhook.
 
+`verify` checks the signature and refuses deliveries more than five minutes old or in the future (`tolerance`). It
+also remembers the id of each delivery it accepts, for twice the tolerance, and refuses the same id again
+(`replayed`), in a `ReplayStore`. The default store is this process's memory only; a receiver with more than one
+process, or that restarts, passes a store over shared storage, as this one does with SQLite. Rhover repeats a delivery
+until your endpoint answers 2xx: answer 2xx to `replayed`, and `release` the id when handling an accepted delivery
+fails so the next attempt is accepted.
+
 <!-- example: examples/python/webhook_receiver.py -->
 ```python
 """Receive Rhover webhooks: verify each delivery before trusting it, and handle each id once.
@@ -183,33 +273,63 @@ The signing scheme is provisional until Rhover approves design note D-285.
 """
 
 import os
+import sqlite3
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from rhover import webhooks
 
 SECRET = os.environ["RHOVER_WEBHOOK_SECRET"]  # the endpoint's whsec_... signing secret
-handled: set[str] = set()  # use your database in production
+
+
+class SqliteReplayStore:
+    """Accepted delivery ids, in a database every process shares and that survives restarts.
+
+    The SDK's default store is this process's memory only. Any SQL database works
+    the same way; with Redis, claim is SET key 1 NX EX ttl and release is DEL key.
+    """
+
+    def __init__(self, path: str) -> None:
+        self.db = sqlite3.connect(path, isolation_level=None)
+        self.db.execute("CREATE TABLE IF NOT EXISTS webhook_ids (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
+
+    def claim(self, id: str, ttl: int) -> bool:
+        now = int(time.time())
+        self.db.execute("DELETE FROM webhook_ids WHERE expires_at <= ?", (now,))
+        added = self.db.execute("INSERT OR IGNORE INTO webhook_ids (id, expires_at) VALUES (?, ?)", (id, now + ttl))
+        return added.rowcount == 1
+
+    def release(self, id: str) -> None:
+        self.db.execute("DELETE FROM webhook_ids WHERE id = ?", (id,))
+
+
+replay_store = SqliteReplayStore(os.environ.get("RHOVER_WEBHOOK_DB", "rhover-webhooks.sqlite"))
 
 
 class Receiver(BaseHTTPRequestHandler):
+    def answer(self, status: int) -> None:
+        self.send_response(status)
+        self.end_headers()
+
     def do_POST(self) -> None:
         if self.path != "/webhooks/rhover":
-            self.send_response(404)
-            self.end_headers()
+            self.answer(404)
             return
         # The raw body, exactly as received: parsing and re-serializing would break the signature.
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         try:
-            delivery = webhooks.verify(body, dict(self.headers.items()), SECRET)
-        except webhooks.WebhookVerificationError:
-            self.send_response(400)  # not from Rhover, altered, or too old: ignore it
-            self.end_headers()
+            delivery = webhooks.verify(body, dict(self.headers.items()), SECRET, replay_store=replay_store)
+        except webhooks.WebhookVerificationError as refused:
+            # Already accepted: acknowledge it, do nothing again. Otherwise not from Rhover, altered, or too old.
+            self.answer(204 if refused.reason == "replayed" else 400)
             return
-        if delivery.id not in handled:
-            handled.add(delivery.id)
+        try:
             print("event", delivery.id, delivery.payload, flush=True)  # ids and coarse states only
-        self.send_response(204)
-        self.end_headers()
+        except Exception:
+            replay_store.release(delivery.id)  # handling failed: accept Rhover's next attempt
+            self.answer(500)
+            return
+        self.answer(204)
 
 
 HTTPServer(("127.0.0.1", int(os.environ.get("PORT", "3000"))), Receiver).serve_forever()

@@ -28,9 +28,13 @@ for (const profession of (await rhover.profession.list()).items) {
 
 - `new Rhover()`: your app's own calls with its secret key (`rho_live_sk_` production, `rho_test_sk_` sandbox with
   `baseUrl`). A key never acts for a person, and the client refuses to start in a browser.
-- `new RhoverForPerson({ accessToken })`: a partner app acting for one person who allowed it on Rhover.
-- Typed errors per failure code, safe automatic retries, `paginate`, `follow(next)`, `newOperationId()`.
-- `webhooks.verify` (also `@rhover/sdk/webhooks`): check a delivery's signature and age (provisional scheme).
+- `RhoverOAuth`: sign a person in through your partner app (discovery, PKCE, code exchange, refresh).
+- `Rhover.forPerson({ accessToken, refresh })`: a partner app acting for one person who allowed it on Rhover; an
+  expired token is renewed through your `refresh` and the call repeated once.
+- Typed errors per failure code, safe automatic retries, `paginate`, `follow(next)`, and an `operationId` filled in
+  where a change needs a fresh one (`newOperationId()` to choose your own).
+- `webhooks.verify` (also `@rhover/sdk/webhooks`): check a delivery's signature and age, and refuse a repeated id
+  through a pluggable `ReplayStore` (provisional scheme).
 
 The guide, with every example CI runs: [docs/backend-rest.md](../../docs/backend-rest.md).
 

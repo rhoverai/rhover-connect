@@ -1,20 +1,21 @@
 """A partner app sends an introduction request for a person who signed in to Rhover through it.
 
 The person approves the request on Rhover itself; your app can never approve
-for them. RHOVER_ACCESS_TOKEN is the person's OAuth access token for your app.
+for them. RHOVER_ACCESS_TOKEN is the person's OAuth access token for your app
+(see sign_in.py).
 """
 
 import os
 import time
 
-from rhover import HumanActionRequiredError, RhoverForPerson, new_operation_id
+from rhover import HumanActionRequiredError, Rhover
 
-rhover = RhoverForPerson(os.environ["RHOVER_ACCESS_TOKEN"])
+rhover = Rhover.for_person(os.environ["RHOVER_ACCESS_TOKEN"])
 
 # 1. Lawyers who can take the matter, in neutral rotation (ids copied from the catalog).
+#    The SDK adds a fresh operationId; pass your own to repeat this exact request later.
 match = rhover.request.own.match(
     {
-        "operationId": new_operation_id(),
         "matter": {"practiceArea": "trademark_registration", "jurisdiction": "US-CA"},
         "matching": {"kind": "rotation"},
     }
@@ -25,7 +26,6 @@ if match["outcome"] != "matched" or match["selectionToken"] is None:
 # 2. Preview the request. Show the person all of it, and continue only if they agree.
 preview = rhover.request.own.preview(
     {
-        "operationId": new_operation_id(),
         "action": "create",
         "selectionToken": match["selectionToken"],
         "recipientProfileIds": [lawyer["profileId"] for lawyer in match["candidates"]],
@@ -38,7 +38,8 @@ preview = rhover.request.own.preview(
 )
 print(preview["preview"]["summary"])
 
-# 3. Confirm. A new request from a partner app is held until the person approves it on Rhover.
+# 3. Confirm with the preview's confirmation, byte for byte (its operationId included).
+#    A new request from a partner app is held until the person approves it on Rhover.
 confirmation = preview["confirmation"]["input"]
 try:
     rhover.request.own.confirm(confirmation)

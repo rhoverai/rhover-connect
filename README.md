@@ -19,7 +19,7 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 
 Embeddable website components will join this repository later.
 
-> **Status.** The plugin is complete and validated, but Rhover's production MCP endpoint (`https://mcp.rhover.ai/mcp`) is not open yet. Until it is, the plugin installs and its skills load, but signing in to Rhover does not work. The SDKs are complete and tested against a mock of Rhover's API; the app routes they call with an app's secret key are built at Rhover but not live, and their webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
+> **Status.** The plugin is built and passes the Agent Plugins schema validation, but Rhover's production MCP endpoint (`https://mcp.rhover.ai/mcp`) is not open yet. Until it is, the plugin installs and its skills load, but signing in to Rhover does not work. The SDKs cover the operations in Rhover's partner OpenAPI document, person sign-in (OAuth with PKCE) and webhook verification with replay protection, and are tested only against a local mock built from that document: no public sandbox exists yet, so no test has run against Rhover's sandbox or production. The app routes they call with an app's secret key are built at Rhover but not live, and webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
 
 ## What the plugin does
 
@@ -64,14 +64,18 @@ names and types, generated from Rhover's partner OpenAPI document:
 - an app's own calls with its **secret key** (`rho_live_sk_...` on production, `rho_test_sk_...` on the sandbox, from
   the developer console): the app's record and the catalog it may use. A key identifies the app and never acts for a
   person, and the SDKs refuse to run with one in a browser;
-- a partner app acting **for one person** with the access token that person granted through Rhover sign-in: matching,
-  preparing and following requests, which the person always approves on Rhover;
-- typed errors, safe automatic retries (`operationId` makes changes repeatable), pagination, and webhook verification
-  (provisional).
+- signing a person in through your partner app (OAuth with PKCE, endpoints discovered from Rhover's
+  protected-resource metadata), and acting **for that person** with their access token, renewed through your own
+  refresh function when it expires: matching, preparing and following requests, which the person always approves on
+  Rhover;
+- typed errors, safe automatic retries (an `operationId`, filled in when you leave it out, makes changes repeatable),
+  pagination, and webhook verification with replay protection (provisional scheme).
 
 Start with [docs/backend-rest.md](docs/backend-rest.md) or [docs/python.md](docs/python.md). A nightly workflow keeps
 [`openapi/`](openapi) in step with Rhover's published document and opens a pull request when it changes; CI fails on
-stale generated code and on breaking SDK changes without a version bump.
+stale generated code and on breaking SDK changes without a version bump. The plan's sync from a rhover-go release tag
+with contract tests against the sandbox is not built: there is no public sandbox to test against yet, so the workflow
+pulls the published document and tests against the mock (see [`openapi/README.md`](openapi/README.md)).
 
 ## Evaluations
 

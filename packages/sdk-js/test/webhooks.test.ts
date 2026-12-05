@@ -31,7 +31,13 @@ describe("the provisional scheme's fixed vectors", () => {
 
   for (const v of fixture.vectors) {
     it(`${v.valid ? "accepts" : "rejects"}: ${v.name}`, async () => {
-      const result = webhooks.verify({ payload: v.payload, headers: headersOf(v), secret: v.secret, now: v.timestamp });
+      const result = webhooks.verify({
+        payload: v.payload,
+        headers: headersOf(v),
+        secret: v.secret,
+        now: v.timestamp,
+        replayStore: new webhooks.MemoryReplayStore(),
+      });
       if (v.valid) {
         const delivery = await result;
         expect(delivery.id).toBe(v.id);
@@ -58,6 +64,8 @@ describe("the provisional scheme's fixed vectors", () => {
 
 describe("verify", () => {
   const v = fixture.vectors[1] as Vector;
+  // A fresh store per call, as a freshly started receiver has, unless a test is about replays.
+  const fresh = () => ({ replayStore: new webhooks.MemoryReplayStore() });
 
   it("accepts bytes and a Headers object", async () => {
     const delivery = await webhooks.verify({
@@ -65,6 +73,7 @@ describe("verify", () => {
       headers: new Headers(headersOf(v)),
       secret: v.secret,
       now: v.timestamp + 10,
+      ...fresh(),
     });
     expect(delivery.id).toBe(v.id);
   });
@@ -77,7 +86,9 @@ describe("verify", () => {
     await expect(webhooks.verify({ ...base, now: v.timestamp - 301 })).rejects.toMatchObject({
       reason: "timestamp_in_future",
     });
-    expect((await webhooks.verify({ ...base, now: v.timestamp + 900, toleranceSeconds: 1000 })).id).toBe(v.id);
+    expect((await webhooks.verify({ ...base, now: v.timestamp + 900, toleranceSeconds: 1000, ...fresh() })).id).toBe(
+      v.id,
+    );
   });
 
   it("refuses missing headers, a bad secret and a bad timestamp", async () => {
@@ -96,6 +107,16 @@ describe("verify", () => {
         now: v.timestamp,
       }),
     ).rejects.toMatchObject({ reason: "invalid_timestamp" });
+    for (const stamp of ["\u00b2", "1".repeat(5000), "1".repeat(16)]) {
+      await expect(
+        webhooks.verify({
+          payload: v.payload,
+          headers: { ...headersOf(v), "webhook-timestamp": stamp },
+          secret: v.secret,
+          now: v.timestamp,
+        }),
+      ).rejects.toMatchObject({ reason: "invalid_timestamp" });
+    }
     await expect(
       webhooks.verify({
         payload: v.payload,
@@ -118,5 +139,59 @@ describe("verify", () => {
         now: v.timestamp,
       }),
     ).rejects.toMatchObject({ reason: "invalid_payload" });
+  });
+});
+
+describe("replay protection", () => {
+  const v = fixture.vectors[2] as Vector;
+  const base = { payload: v.payload, headers: headersOf(v), secret: v.secret };
+
+  it("refuses a repeated id as replayed, by default in this process's memory", async () => {
+    expect((await webhooks.verify({ ...base, now: v.timestamp })).id).toBe(v.id);
+    // The identical delivery captured and sent again, still inside the timestamp window.
+    await expect(webhooks.verify({ ...base, now: v.timestamp + 60 })).rejects.toMatchObject({ reason: "replayed" });
+    await webhooks.defaultReplayStore.release(v.id);
+  });
+
+  it("lets a repeat through after release (handling it failed)", async () => {
+    const replayStore = new webhooks.MemoryReplayStore();
+    await webhooks.verify({ ...base, now: v.timestamp, replayStore });
+    replayStore.release(v.id);
+    expect((await webhooks.verify({ ...base, now: v.timestamp, replayStore })).id).toBe(v.id);
+  });
+
+  it("claims only authentic, current deliveries, for twice the tolerance", async () => {
+    const claims: Array<[string, number]> = [];
+    const replayStore: webhooks.ReplayStore = {
+      claim: async (id, ttl) => {
+        claims.push([id, ttl]);
+        return true;
+      },
+      release: () => {
+        throw new Error("verify never releases");
+      },
+    };
+    const forged = { ...headersOf(v), "webhook-signature": `v1,${"A".repeat(44)}` };
+    await expect(webhooks.verify({ ...base, headers: forged, now: v.timestamp, replayStore })).rejects.toThrow();
+    await expect(webhooks.verify({ ...base, now: v.timestamp + 301, replayStore })).rejects.toThrow();
+    expect(claims).toEqual([]);
+    await webhooks.verify({ ...base, now: v.timestamp, toleranceSeconds: 120, replayStore });
+    expect(claims).toEqual([[v.id, 240]]);
+  });
+
+  it("forgets an id after its time", () => {
+    const store = new webhooks.MemoryReplayStore();
+    const realNow = Date.now;
+    let clock = 1_000_000;
+    Date.now = () => clock;
+    try {
+      expect(store.claim("evt_a", 600)).toBe(true);
+      clock += 599_000;
+      expect(store.claim("evt_a", 600)).toBe(false);
+      clock += 2_000;
+      expect(store.claim("evt_a", 600)).toBe(true);
+    } finally {
+      Date.now = realNow;
+    }
   });
 });

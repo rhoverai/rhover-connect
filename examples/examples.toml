@@ -3,8 +3,9 @@
 # `<!-- example: <path> -->` right above a code block equal to the file.
 #
 # Environment each example gets: RHOVER_SECRET_KEY (a made-up rho_test_sk_ key),
-# RHOVER_BASE_URL (the mock), RHOVER_ACCESS_TOKEN (a made-up person token);
-# webhook receivers also PORT and RHOVER_WEBHOOK_SECRET.
+# RHOVER_BASE_URL (the mock), RHOVER_ACCESS_TOKEN (a made-up person token),
+# RHOVER_CLIENT_ID (a made-up OAuth client id); webhook receivers also PORT,
+# RHOVER_WEBHOOK_SECRET and RHOVER_WEBHOOK_DB (a temporary file); sign-in apps PORT.
 
 [[example]]
 path = "examples/backend-rest/curl.sh"
@@ -17,6 +18,13 @@ path = "examples/backend-rest/catalog.ts"
 language = "typescript"
 run = ["node", "{path}"]
 expect = "trademark_registration"
+
+[[example]]
+path = "examples/backend-rest/sign-in.ts"
+language = "typescript"
+kind = "oauth-app"
+run = ["node", "{path}"]
+expect = "Connected: active"
 
 [[example]]
 path = "examples/backend-rest/hire.ts"
@@ -41,6 +49,13 @@ path = "examples/python/catalog.py"
 language = "python"
 run = ["python", "{path}"]
 expect = "introduction fee"
+
+[[example]]
+path = "examples/python/sign_in.py"
+language = "python"
+kind = "oauth-app"
+run = ["python", "{path}"]
+expect = "Connected: active"
 
 [[example]]
 path = "examples/python/hire.py"

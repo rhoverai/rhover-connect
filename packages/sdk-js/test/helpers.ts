@@ -42,3 +42,12 @@ export async function fault(family: "app" | "person", operation: string, ...resp
 export function failure(code: string, extra: Record<string, unknown> = {}): { ok: false; error: unknown } {
   return { ok: false, error: { code, recovery: "Test failure.", ...extra } };
 }
+
+/** From now on Rhover refuses this access token, as once it expired. */
+export async function expire(accessToken: string): Promise<void> {
+  await fetch(`${mockUrl()}/__mock/expire`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accessToken }),
+  });
+}

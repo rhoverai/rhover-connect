@@ -35,6 +35,22 @@ def test_retry_safety_and_pagination_come_from_the_document():
     assert [op.name for op in api.operations if op.paginated] == ["request.own.list"]
 
 
+def test_the_sdk_fills_in_operation_ids_only_where_no_answer_hands_one_over():
+    api = openapi.load(REPO)
+    # Mutations whose input requires an operationId, except request.own.confirm: a preview's
+    # confirmation carries its operationId, which the caller must send unchanged.
+    assert {op.name for op in api.operations if op.auto_operation_id} == {
+        "assistant.authority.revoke",
+        "request.own.match",
+        "request.own.preview",
+    }
+    confirm = api.operation("person", "request.own.confirm")
+    assert confirm.idempotent and not confirm.auto_operation_id
+    match = api.operation("person", "request.own.match")
+    assert not next(p for p in match.sdk_input.props if p.name == "operationId").required
+    assert next(p for p in match.input.props if p.name == "operationId").required
+
+
 @pytest.mark.parametrize(
     ("schema", "expected"),
     [
