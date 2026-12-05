@@ -75,7 +75,9 @@ Start with [docs/backend-rest.md](docs/backend-rest.md) or [docs/python.md](docs
 [`openapi/`](openapi) in step with Rhover's published document and opens a pull request when it changes; CI fails on
 stale generated code and on breaking SDK changes without a version bump. The plan's sync from a rhover-go release tag
 with contract tests against the sandbox is not built: there is no public sandbox to test against yet, so the workflow
-pulls the published document and tests against the mock (see [`openapi/README.md`](openapi/README.md)).
+pulls the published document and tests against the mock (see [`openapi/README.md`](openapi/README.md)). The plan's
+`embed.createHandoff(...)` is not in the SDKs yet: it arrives with phase 3 (embeds and handoffs), once the `/v1/embed`
+routes are in Rhover's published partner API description.
 
 ## Evaluations
 

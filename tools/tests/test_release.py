@@ -152,3 +152,18 @@ def test_sdk_check_refuses_stale_generated_code(sdk_repo):
     path = sdk_repo / "packages/sdk-js/src/generated/operations.ts"
     path.write_text(path.read_text() + "// edited\n")
     assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
+
+
+def test_sdk_major_must_equal_the_contract_version_from_1_0_0(sdk_repo, capsys):
+    # The committed contract version is 1: 0.x is pre-release, 1.x matches, 2.x does not.
+    assert json.loads((sdk_repo / "openapi/sdk-surface.json").read_text())["contractVersion"] == "1"
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "2.0.0"]) == 0
+    commit(sdk_repo, "two")
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
+    assert "must have major version 1" in capsys.readouterr().err
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "tag"]) == 1
+    assert git(sdk_repo, "tag", "--list", "sdk-v*") == ""
+    release.write_sdk_version(sdk_repo, "1.0.0")
+    commit(sdk_repo, "one")
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0

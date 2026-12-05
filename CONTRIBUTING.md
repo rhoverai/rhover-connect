@@ -134,7 +134,7 @@ Runs use Claude Code signed in with a Claude subscription; the runner refuses AP
 
 - `CI` runs on every pull request, every push to `main` and nightly, on standard GitHub-hosted runners (free for public repositories). It runs everything in [Validate](#validate) plus Claude Code's own marketplace validator, with a read-only token and no secrets, so pull requests from forks run it too.
 - `Evals` runs the full suite nightly and either suite on manual dispatch, on Rhover's self-hosted runner, because evaluations need a Claude subscription signed in. It never runs on pull requests, and nothing an outside contributor does can start it. Before it can run, the owner must allow this repository on that runner's group, sign Claude Code in on the runner and set the repository variable `RHOVER_EVALS_RUNNER_READY` to `true`; until then it shows as skipped. Results stay on the runner, under `$HOME/rhover-evals/results` unless the repository variable `RHOVER_EVALS_RESULTS_DIR` names another directory; the public log shows only the gate verdict. Run the smoke suite yourself for each change to `plugin/` or `evals/` (see [Evaluations](#evaluations)).
-- The `SDKs` job of `CI` builds and tests both SDKs on the oldest and newest supported Node.js and Python, fails when the generated code is stale or the SDK surface breaks without the version bump it needs, and runs every documentation example against the mock.
+- The `SDKs` job of `CI` builds and tests both SDKs on the latest Node.js 22 with the oldest supported Python and on Node.js 24 with the newest Python (the SDK supports Node.js 22.12 or later; running the `.ts` examples directly needs 22.18), fails when the generated code is stale or the SDK surface breaks without the version bump it needs, and runs every documentation example against the mock.
 - `OpenAPI sync` runs nightly once the repository variable `RHOVER_OPENAPI_SYNC` is `true` (and on manual dispatch), on a GitHub-hosted runner: when Rhover's published partner document changes, it vendors it, regenerates and tests the SDKs and opens a pull request (see [`openapi/README.md`](openapi/README.md)). `RHOVER_OPENAPI_URL` may name another published document, such as the sandbox's.
 - `Release` runs on pushes to `main` that touch the plugin or the SDKs, on a GitHub-hosted runner, and tags new versions, see below.
 
@@ -148,7 +148,7 @@ uv run rc-release bump minor     # or patch, major, or an explicit X.Y.Z
 
 This updates `plugin/plugin.json` and the Claude Code marketplace entry together. When the pull request merges, the `Release` workflow validates the plugin and creates the annotated tag `plugin-v<version>` on the merge commit. A merge without a version bump tags nothing. `rc-release check` shows what would happen.
 
-The two SDKs share one version and follow Semantic Versioning (before 1.0, a breaking change bumps the minor version):
+The two SDKs share one version and follow Semantic Versioning. Nothing is published before Rhover's production go-live, so the 0.x versions are pre-release only (a breaking change bumps the minor version). The first published release is 1.0.0, for contract version 1. From 1.0.0 on, the SDK major version follows the contract version (`contractVersion` in `openapi/sdk-surface.json`): a breaking change, including a contract version change, needs a major bump, and `rc-release --target sdk check` refuses a 1.x or later version whose major differs from the contract version:
 
 ```sh
 uv run rc-release --target sdk bump minor     # packages/sdk-js, python and both lockfiles together

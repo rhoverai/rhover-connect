@@ -8,7 +8,9 @@ Rhover's OpenAPI document, so what you read here is what runs.
 > **Status.** Rhover's production API and sandbox are not open to self-service developers yet, and nothing here is
 > published to npm. The app routes (`/v1/app/operations/*`) belong to Rhover Connect's apps and keys, which are built
 > but not live; the SDK describes them provisionally until Rhover's published API document does (see
-> [`openapi/README.md`](../openapi/README.md)).
+> [`openapi/README.md`](../openapi/README.md)). `embed.createHandoff`, which starts a person's request on Rhover from
+> your page, arrives with phase 3 (embeds and handoffs), once the `/v1/embed` routes are in Rhover's published partner
+> API description.
 
 ## Two kinds of credential
 
@@ -32,8 +34,10 @@ test key against production, and never sends a credential over plain `http` exce
 npm install @rhover/sdk   # after Rhover publishes it; until then, build packages/sdk-js from this repository
 ```
 
-Node 22.12 or later is supported and tested. The SDK has no runtime dependencies and uses only `fetch` and Web Crypto,
-so Deno, Bun and edge runtimes are expected to work, but they are not tested yet.
+The SDK supports Node 22.12 or later, and CI tests it on the latest Node 22 and Node 24. Running the `.ts` examples
+below directly (`node catalog.ts`) needs Node 22.18 or later, which strips TypeScript types by default; on older
+versions, compile them first. The SDK has no runtime dependencies and uses only `fetch` and Web Crypto, so Deno, Bun and
+edge runtimes are expected to work, but they are not tested yet.
 
 ## Your app and its catalog
 

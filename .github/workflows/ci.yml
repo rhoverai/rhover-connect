@@ -5,8 +5,10 @@ name: CI
 # hygiene, the scenario set, the unit tests and the release check. Nightly it
 # also compares the vendored schemas with the published ones.
 #
-# The SDKs job checks the JavaScript and Python SDKs on the oldest and newest
-# supported runtimes: generated code current with openapi/ (stale code fails),
+# The SDKs job checks the JavaScript and Python SDKs on the latest Node 22 with
+# the oldest supported Python, and on Node 24 with the newest Python (the SDK
+# supports Node 22.12+; the .ts examples need 22.18+ to run directly):
+# generated code current with openapi/ (stale code fails),
 # types, lint, tests against the local mock built from the OpenAPI document,
 # every documentation example run against that mock, the backward
 # compatibility of the SDK surface and the SDK release check.

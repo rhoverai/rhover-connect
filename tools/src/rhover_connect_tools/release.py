@@ -112,7 +112,8 @@ def check_sdk(repo: Path) -> tuple[str, str | None]:
     """Return (tag, problem) for HEAD's SDK version, as check() does for the plugin.
 
     The version files must agree, the generated code must match the
-    documents, and breaking changes since the last SDK release need the
+    documents, from 1.0.0 on the major version must equal the contract
+    version, and breaking changes since the last SDK release need the
     version bump they call for.
     """
     from . import codegen, compat, openapi
@@ -129,6 +130,10 @@ def check_sdk(repo: Path) -> tuple[str, str | None]:
     stale = codegen.stale(repo, openapi.load(repo))
     if stale:
         return "", "generated SDK code is stale: " + ", ".join(str(p) for p in stale)
+    major = parse_version(version)[0]
+    contract = json.loads((repo / codegen.SURFACE_OUT).read_text()).get("contractVersion")
+    if major >= 1 and str(major) != contract:
+        return "", f"SDK {version} must have major version {contract}, the contract version (0.x is pre-release only)"
     tag = SDK_TAG_PREFIX + version
     existing = plugin_tags(repo, SDK_TAG_PREFIX)
     if tag in existing:

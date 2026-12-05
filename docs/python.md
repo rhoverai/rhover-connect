@@ -6,7 +6,9 @@ mock of the API built from Rhover's OpenAPI document.
 
 > **Status.** Rhover's production API and sandbox are not open to self-service developers yet, and nothing here is
 > published to PyPI. The app routes belong to Rhover Connect's apps and keys, which are built but not live; the SDK
-> describes them provisionally until Rhover's published API document does.
+> describes them provisionally until Rhover's published API document does. `embed.create_handoff`, which starts a
+> person's request on Rhover from your page, arrives with phase 3 (embeds and handoffs), once the `/v1/embed` routes are
+> in Rhover's published partner API description.
 
 ## Install
 

@@ -127,3 +127,13 @@ def test_new_optional_input_and_output_fields_are_compatible():
 )
 def test_bump_satisfied(base, current, needed, ok):
     assert compat.bump_satisfied(base, current, needed) is ok
+
+
+def test_a_contract_version_change_needs_a_major_bump_from_1_0_0():
+    # Plan section 2.8: the SDK major version follows the contract version once released (1.0.0 on).
+    changes = compat.compare(SURFACE, {**SURFACE, "contractVersion": "2"})
+    assert [c.what for c in compat.breaking(changes)] == ["contract version 1 -> 2"]
+    assert compat.required_bump(changes, "1.4.0") == "major"
+    assert not compat.bump_satisfied("1.4.0", "1.5.0", "major")
+    assert compat.bump_satisfied("1.4.0", "2.0.0", "major")
+    assert compat.required_bump(changes, "0.4.0") == "minor"
