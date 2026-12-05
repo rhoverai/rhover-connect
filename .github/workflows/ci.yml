@@ -5,6 +5,14 @@ name: CI
 # hygiene, the scenario set, the unit tests and the release check. Nightly it
 # also compares the vendored schemas with the published ones.
 #
+# The SDKs job checks the JavaScript and Python SDKs on the latest Node 22 with
+# the oldest supported Python, and on Node 24 with the newest Python (the SDK
+# supports Node 22.12+; the .ts examples need 22.18+ to run directly):
+# generated code current with openapi/ (stale code fails),
+# types, lint, tests against the local mock built from the OpenAPI document,
+# every documentation example run against that mock, the backward
+# compatibility of the SDK surface and the SDK release check.
+#
 # It runs on standard GitHub-hosted runners, which are free for public
 # repositories, so pull requests (including from forks) never execute on
 # Rhover's own machines. The job holds no secrets and a read-only token.
@@ -25,6 +33,8 @@ env:
   SKILLS_REF: git+https://github.com/agentskills/agentskills@f130f348f502d9804278a617f86929846896d2e9#subdirectory=skills-ref
   # Claude Code, pinned, for its own marketplace validator (no sign-in needed).
   CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.337"
+  # Never print or send npm's update notices or telemetry-like checks.
+  NPM_CONFIG_UPDATE_NOTIFIER: "false"
 jobs:
   validate:
     name: Validate
@@ -64,3 +74,50 @@ jobs:
       - name: Compare vendored schemas with agent-plugins.org
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: uv run rc-validate --check-upstream
+  sdks:
+    name: SDKs (Node ${{ matrix.node }}, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node: "22"
+            python: "3.11"
+          - node: "24"
+            python: "3.14"
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install
+        run: |
+          uv sync --locked
+          npm ci --ignore-scripts
+      - name: Generated code matches openapi/
+        run: uv run rc-sdk generate --check
+      - name: Build the JavaScript SDK
+        run: npm run build
+      - name: Types and lint
+        run: |
+          npm run check
+          uv run mypy
+      - name: JavaScript SDK tests (against the mock)
+        run: npm test
+      - name: Python SDK tests (against the mock)
+        run: uv run pytest python/tests
+      - name: Documentation examples (against the mock)
+        run: uv run rc-sdk examples
+      - name: SDK surface compatibility with the last SDK release
+        run: uv run rc-sdk compat
+      - name: SDK release check
+        run: uv run rc-release --target sdk check

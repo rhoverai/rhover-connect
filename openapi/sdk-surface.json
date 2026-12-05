@@ -1,0 +1,3094 @@
+{
+  "contractVersion": "1",
+  "failureCodes": [
+    "approval_mismatch",
+    "authentication_required",
+    "denied",
+    "expired",
+    "grant_required",
+    "human_action_required",
+    "invalid_input",
+    "lawyer_unavailable",
+    "operation_conflict",
+    "rate_limited",
+    "stale_version",
+    "unavailable",
+    "uncertain",
+    "unsupported_representative_action"
+  ],
+  "operations": {
+    "app:app.get": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.appId": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.appId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.mode": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "live",
+            "test"
+          ]
+        },
+        "output.name": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.professions": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.professions[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.requestsPerMinute": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        },
+        "output.status": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "active",
+            "revoked",
+            "suspended"
+          ]
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/app/operations/app.get",
+      "provisional": true,
+      "typePrefix": "AppGet"
+    },
+    "app:introduction.fee.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].amount": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].currency": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.items[].label": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].nextChange": {
+          "kind": "object",
+          "nullable": true,
+          "open": false,
+          "required": true
+        },
+        "output.items[].nextChange.amount": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].nextChange.currency": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.items[].nextChange.startsAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].nextChange.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "charged",
+            "credit_only",
+            "free",
+            "not_charging",
+            "unavailable"
+          ]
+        },
+        "output.items[].practiceArea": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].startsAt": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.items[].state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "charged",
+            "credit_only",
+            "free",
+            "not_charging",
+            "unavailable"
+          ]
+        },
+        "output.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/app/operations/introduction.fee.list",
+      "provisional": true,
+      "typePrefix": "AppIntroductionFeeList"
+    },
+    "app:jurisdiction.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].label": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/app/operations/jurisdiction.list",
+      "provisional": true,
+      "typePrefix": "AppJurisdictionList"
+    },
+    "app:profession.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].active": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].jurisdictions": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].label": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].licensingRouteKind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "none",
+            "state_registry"
+          ]
+        },
+        "output.items[].schemaVersion": {
+          "kind": "integer",
+          "nullable": true,
+          "required": true
+        },
+        "output.items[].specialties": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/app/operations/profession.list",
+      "provisional": true,
+      "typePrefix": "AppProfessionList"
+    },
+    "app:specialty.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].active": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].label": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/app/operations/specialty.list",
+      "provisional": true,
+      "typePrefix": "AppSpecialtyList"
+    },
+    "person:assistant.authority.get": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.authority": {
+          "kind": "object",
+          "nullable": true,
+          "open": false,
+          "required": true
+        },
+        "output.authority.actorId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.actorKind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "client",
+            "professional",
+            "staff"
+          ]
+        },
+        "output.authority.assurance": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.authority.assurance.mfaRequiredByCurrentPolicy": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.assurance.mfaVerified": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.assurance.scope": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "this_assistant_authorization"
+          ]
+        },
+        "output.authority.authenticatedAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.environment": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.expiresAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.grantId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.issuedAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.oauthResource": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.operations": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.authority.operations[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.clientId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.expiresAt": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.grantId": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.next": {
+          "kind": "object",
+          "nullable": true,
+          "open": false,
+          "required": true
+        },
+        "output.next.input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.operations": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.operations[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.profileId": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.reason": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "account_needed",
+            "active",
+            "awaiting_approval",
+            "awaiting_sign_in",
+            "expired",
+            "not_connected",
+            "revoked",
+            "sign_in_needed"
+          ]
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/agent/operations/assistant.authority.get",
+      "provisional": false,
+      "typePrefix": "AssistantAuthorityGet"
+    },
+    "person:assistant.authority.renew": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.actingAs": {
+          "kind": "literal",
+          "nullable": false,
+          "required": false,
+          "values": [
+            "client",
+            "existing",
+            "professional"
+          ]
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.authorizationUrl": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.consent": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.expiresAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.next": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next.input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.operations": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.operations[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": false,
+      "mutation": true,
+      "paginated": false,
+      "path": "/v1/agent/operations/assistant.authority.renew",
+      "provisional": false,
+      "typePrefix": "AssistantAuthorityRenew"
+    },
+    "person:assistant.authority.revoke": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.grantId": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.repeated": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.revokedAt": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": true,
+      "paginated": false,
+      "path": "/v1/agent/operations/assistant.authority.revoke",
+      "provisional": false,
+      "typePrefix": "AssistantAuthorityRevoke"
+    },
+    "person:assistant.confirmation.get": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.confirmationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.approvedAt": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.confirmationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.expiresAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.next": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next.input": {
+          "kind": "map",
+          "nullable": false,
+          "required": false
+        },
+        "output.next.input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.url": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output.operation": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "request.own.confirm"
+          ]
+        },
+        "output.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "approved",
+            "awaiting_approval",
+            "declined",
+            "expired",
+            "used"
+          ]
+        },
+        "output.url": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.useBy": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/agent/operations/assistant.confirmation.get",
+      "provisional": false,
+      "typePrefix": "AssistantConfirmationGet"
+    },
+    "person:assistant.connection.prepare": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.actingAs": {
+          "kind": "literal",
+          "nullable": false,
+          "required": false,
+          "values": [
+            "client",
+            "existing",
+            "professional"
+          ]
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.authorizationUrl": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.consent": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.expiresAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.next": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next.input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next.operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.operations": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.operations[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": false,
+      "mutation": true,
+      "paginated": false,
+      "path": "/v1/agent/operations/assistant.connection.prepare",
+      "provisional": false,
+      "typePrefix": "AssistantConnectionPrepare"
+    },
+    "person:jurisdiction.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].label": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/agent/operations/jurisdiction.list",
+      "provisional": false,
+      "typePrefix": "JurisdictionList"
+    },
+    "person:profession.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].active": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].jurisdictions": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].label": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].licensingRouteKind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "none",
+            "state_registry"
+          ]
+        },
+        "output.items[].schemaVersion": {
+          "kind": "integer",
+          "nullable": true,
+          "required": true
+        },
+        "output.items[].specialties": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/agent/operations/profession.list",
+      "provisional": false,
+      "typePrefix": "ProfessionList"
+    },
+    "person:request.own.confirm": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.confirmed": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            true
+          ]
+        },
+        "input.digest": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input.document": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input.preparation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next[].input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.outcome": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "contact_confirmed",
+            "created",
+            "no_contact_reported",
+            "recipient_removed",
+            "resumed",
+            "revised",
+            "stopped"
+          ]
+        },
+        "output.repeated": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.requestId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.version": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": true,
+      "paginated": false,
+      "path": "/v1/agent/operations/request.own.confirm",
+      "provisional": false,
+      "typePrefix": "RequestOwnConfirm"
+    },
+    "person:request.own.get": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.requestId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.availableActions": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.availableActions[]": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "confirm_contact",
+            "report_no_contact",
+            "stop"
+          ]
+        },
+        "output.createdAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.endedAt": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.jurisdiction": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.lawyerName": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.next": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next[].input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.practiceArea": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.requestId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "accepted",
+            "contact_confirmed",
+            "ended",
+            "sent"
+          ]
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/agent/operations/request.own.get",
+      "provisional": false,
+      "typePrefix": "RequestOwnGet"
+    },
+    "person:request.own.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.cursor": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input.limit": {
+          "kind": "integer",
+          "nullable": false,
+          "required": false
+        },
+        "input.view": {
+          "kind": "literal",
+          "nullable": false,
+          "required": false,
+          "values": [
+            "changes"
+          ]
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.changes": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": false
+        },
+        "output.changes.notice": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.changes.observedThrough": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.changes.phase": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "baseline",
+            "changes"
+          ]
+        },
+        "output.cursor": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.hasMore": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.historyNotice": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].availableActions": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].availableActions[]": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "confirm_contact",
+            "report_no_contact",
+            "stop"
+          ]
+        },
+        "output.items[].createdAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].endedAt": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.items[].jurisdiction": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].lawyerName": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.items[].next": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].next[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].next[].input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].next[].input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].next[].operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].practiceArea": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].requestId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "accepted",
+            "contact_confirmed",
+            "ended",
+            "sent"
+          ]
+        },
+        "output.next": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next[].input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": true,
+      "path": "/v1/agent/operations/request.own.list",
+      "provisional": false,
+      "typePrefix": "RequestOwnList"
+    },
+    "person:request.own.match": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.bridge": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": false
+        },
+        "input.bridge.destination": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "chatgpt",
+            "claude",
+            "copilot",
+            "cursor",
+            "gemini",
+            "grok",
+            "muse",
+            "perplexity",
+            "rhover"
+          ]
+        },
+        "input.bridge.publicReference": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input.bridge.version": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        },
+        "input.matching": {
+          "kind": "union",
+          "members": [
+            "object:Rotation",
+            "object:Named"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input.matching|Named": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.matching|Named.kind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "named"
+          ]
+        },
+        "input.matching|Named.name": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input.matching|Named.profileId": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input.matching|Rotation": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.matching|Rotation.kind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "rotation"
+          ]
+        },
+        "input.matter": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.matter.jurisdiction": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input.matter.practiceArea": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input.matter.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].affiliations": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].affiliations[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].affiliations[].name": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].authoredBy": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].authoredBy.affiliations": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "firm"
+          ]
+        },
+        "output.candidates[].authoredBy.biography": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "professional"
+          ]
+        },
+        "output.candidates[].authoredBy.languages": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "professional"
+          ]
+        },
+        "output.candidates[].authoredBy.services": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "professional"
+          ]
+        },
+        "output.candidates[].biography": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.candidates[].cardHash": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].labels": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].labels.practiceAreas": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].labels.practiceAreas{}": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].labels.serviceJurisdictions": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].labels.serviceJurisdictions{}": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].languages": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].languages[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].licensingCheck": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].licensingCheck.limitations": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].licensingCheck.route": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].licensingCheck.route.jurisdiction": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].licensingCheck.route.practiceArea": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].licensingCheck.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "eligible"
+          ]
+        },
+        "output.candidates[].licensingCheck.validUntil": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].name": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].photo": {
+          "kind": "object",
+          "nullable": true,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].photo.assetId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].practiceAreas": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].practiceAreas[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].profileId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].serviceJurisdictions": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].serviceJurisdictions[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].services": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].services[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].services[].description": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].services[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].services[].inclusions": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.candidates[].services[].pricing": {
+          "kind": "union",
+          "members": [
+            "object:FixedOrHourly",
+            "object:Quote"
+          ],
+          "nullable": true,
+          "required": true
+        },
+        "output.candidates[].services[].pricing|FixedOrHourly": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].services[].pricing|FixedOrHourly.amount": {
+          "kind": "number",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].services[].pricing|FixedOrHourly.basis": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "fixed",
+            "hourly"
+          ]
+        },
+        "output.candidates[].services[].pricing|FixedOrHourly.currency": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.candidates[].services[].pricing|Quote": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.candidates[].services[].pricing|Quote.basis": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "quote"
+          ]
+        },
+        "output.disclosure": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.disclosure.points": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.disclosure.points[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.disclosure.title": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.disclosure.version": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "manual-free-3",
+            "manual-plain-4",
+            "manual-plain-5",
+            "manual-rotation-2",
+            "named-manual-1"
+          ]
+        },
+        "output.expiresAt": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.field": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.message": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.next": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next[].input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.outcome": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "ambiguous_name",
+            "matched",
+            "no_match"
+          ]
+        },
+        "output.reason": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.repeated": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.selectionToken": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": true,
+      "paginated": false,
+      "path": "/v1/agent/operations/request.own.match",
+      "provisional": false,
+      "typePrefix": "RequestOwnMatch"
+    },
+    "person:request.own.operation.get": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.next[].input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.next[].operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.result": {
+          "kind": "object",
+          "nullable": true,
+          "open": false,
+          "required": true
+        },
+        "output.result.next": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.result.next[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.result.next[].input": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.result.next[].input{}": {
+          "kind": "any",
+          "nullable": false,
+          "required": true
+        },
+        "output.result.next[].operation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.result.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.result.outcome": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "contact_confirmed",
+            "created",
+            "no_contact_reported",
+            "recipient_removed",
+            "resumed",
+            "revised",
+            "stopped"
+          ]
+        },
+        "output.result.repeated": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.result.requestId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.result.version": {
+          "kind": "integer",
+          "nullable": false,
+          "required": true
+        },
+        "output.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "committed",
+            "not_available"
+          ]
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/agent/operations/request.own.operation.get",
+      "provisional": false,
+      "typePrefix": "RequestOwnOperationGet"
+    },
+    "person:request.own.preview": {
+      "fields": {
+        "input": {
+          "kind": "union",
+          "members": [
+            "object:Create",
+            "object:StopOrConfirmContactOrReportNoContact"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input|Create": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.action": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "create"
+          ]
+        },
+        "input|Create.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input|Create.partnerSharing": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": false
+        },
+        "input|Create.partnerSharing.lawyerName": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.recipientProfileIds": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.recipientProfileIds[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.additionalContactMethod": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": false
+        },
+        "input|Create.request.additionalContactMethod.kind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "email",
+            "phone"
+          ]
+        },
+        "input|Create.request.additionalContactMethod.value": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client": {
+          "kind": "union",
+          "members": [
+            "object:Requester",
+            "object:Business"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Business": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.alternateNames": {
+          "kind": "union",
+          "members": [
+            "object:None",
+            "object:Unknown",
+            "object:Listed"
+          ],
+          "nullable": false,
+          "required": false
+        },
+        "input|Create.request.client|Business.alternateNames|Listed": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.alternateNames|Listed.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "listed"
+          ]
+        },
+        "input|Create.request.client|Business.alternateNames|Listed.values": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.alternateNames|Listed.values[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.alternateNames|None": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.alternateNames|None.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "none"
+          ]
+        },
+        "input|Create.request.client|Business.alternateNames|Unknown": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.alternateNames|Unknown.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "unknown"
+          ]
+        },
+        "input|Create.request.client|Business.authorityConfirmed": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            true
+          ]
+        },
+        "input|Create.request.client|Business.kind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "business"
+          ]
+        },
+        "input|Create.request.client|Business.legalName": {
+          "kind": "union",
+          "members": [
+            "object:Known",
+            "object:Unknown"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.legalName|Known": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.legalName|Known.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "known"
+          ]
+        },
+        "input|Create.request.client|Business.legalName|Known.value": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.legalName|Unknown": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Business.legalName|Unknown.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "unknown"
+          ]
+        },
+        "input|Create.request.client|Business.requesterRole": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Requester": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Requester.alternateNames": {
+          "kind": "union",
+          "members": [
+            "object:None",
+            "object:Unknown",
+            "object:Listed"
+          ],
+          "nullable": false,
+          "required": false
+        },
+        "input|Create.request.client|Requester.alternateNames|Listed": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Requester.alternateNames|Listed.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "listed"
+          ]
+        },
+        "input|Create.request.client|Requester.alternateNames|Listed.values": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Requester.alternateNames|Listed.values[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.client|Requester.alternateNames|None": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Requester.alternateNames|None.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "none"
+          ]
+        },
+        "input|Create.request.client|Requester.alternateNames|Unknown": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.client|Requester.alternateNames|Unknown.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "unknown"
+          ]
+        },
+        "input|Create.request.client|Requester.kind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "requester"
+          ]
+        },
+        "input|Create.request.contactMethods": {
+          "kind": "array",
+          "nullable": false,
+          "required": false
+        },
+        "input|Create.request.contactMethods[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.contactMethods[].kind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "email"
+          ]
+        },
+        "input|Create.request.contactMethods[].value": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties": {
+          "kind": "union",
+          "members": [
+            "object:None",
+            "object:Unknown",
+            "object:Listed"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames": {
+          "kind": "union",
+          "members": [
+            "object:None",
+            "object:Unknown",
+            "object:Listed"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|Listed": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|Listed.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "listed"
+          ]
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|Listed.values": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|Listed.values[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|None": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|None.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "none"
+          ]
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|Unknown": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].alternateNames|Unknown.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "unknown"
+          ]
+        },
+        "input|Create.request.otherParties|Listed.entries[].name": {
+          "kind": "union",
+          "members": [
+            "object:Known",
+            "object:Unknown"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].name|Known": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].name|Known.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "known"
+          ]
+        },
+        "input|Create.request.otherParties|Listed.entries[].name|Known.value": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].name|Unknown": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].name|Unknown.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "unknown"
+          ]
+        },
+        "input|Create.request.otherParties|Listed.entries[].role": {
+          "kind": "union",
+          "members": [
+            "object:Known",
+            "object:Unknown"
+          ],
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].role|Known": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].role|Known.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "known"
+          ]
+        },
+        "input|Create.request.otherParties|Listed.entries[].role|Known.value": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].role|Unknown": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Listed.entries[].role|Unknown.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "unknown"
+          ]
+        },
+        "input|Create.request.otherParties|Listed.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "listed"
+          ]
+        },
+        "input|Create.request.otherParties|None": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|None.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "none"
+          ]
+        },
+        "input|Create.request.otherParties|Unknown": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|Create.request.otherParties|Unknown.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "unknown"
+          ]
+        },
+        "input|Create.request.preferredLanguage": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input|Create.request.requesterName": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input|Create.request.story": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.submitter": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": false
+        },
+        "input|Create.request.submitter.adultConfirmed": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            true
+          ]
+        },
+        "input|Create.request.submitter.fullName": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|Create.request.submitter.kind": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "adult_helper"
+          ]
+        },
+        "input|Create.selectionToken": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "input|StopOrConfirmContactOrReportNoContact": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input|StopOrConfirmContactOrReportNoContact.action": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "confirm_contact",
+            "report_no_contact",
+            "stop"
+          ]
+        },
+        "input|StopOrConfirmContactOrReportNoContact.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input|StopOrConfirmContactOrReportNoContact.requestId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.action": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "confirm_contact",
+            "create",
+            "remove_recipient",
+            "report_no_contact",
+            "resume",
+            "revise",
+            "stop"
+          ]
+        },
+        "output.confirmation": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.confirmation.input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.confirmation.input.confirmed": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            true
+          ]
+        },
+        "output.confirmation.input.digest": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.confirmation.input.document": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output.confirmation.input.operationId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.confirmation.input.preparation": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.confirmation.operation": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "request.own.confirm"
+          ]
+        },
+        "output.expiresAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.disclosure": {
+          "kind": "object",
+          "nullable": true,
+          "open": false,
+          "required": true
+        },
+        "output.preview.disclosure.points": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.disclosure.points[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.disclosure.title": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.disclosure.version": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "manual-free-3",
+            "manual-plain-4",
+            "manual-plain-5",
+            "manual-plain-6",
+            "manual-rotation-2",
+            "named-manual-1"
+          ]
+        },
+        "output.preview.document": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.preview.effects": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.effects[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.irreversible": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].affiliations": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].affiliations[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].affiliations[].name": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].authoredBy": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].authoredBy.affiliations": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "firm"
+          ]
+        },
+        "output.preview.recipients[].authoredBy.biography": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "professional"
+          ]
+        },
+        "output.preview.recipients[].authoredBy.languages": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "professional"
+          ]
+        },
+        "output.preview.recipients[].authoredBy.services": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "professional"
+          ]
+        },
+        "output.preview.recipients[].biography": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.preview.recipients[].cardHash": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].labels": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].labels.practiceAreas": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].labels.practiceAreas{}": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].labels.serviceJurisdictions": {
+          "kind": "map",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].labels.serviceJurisdictions{}": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].languages": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].languages[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].licensingCheck": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].licensingCheck.limitations": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].licensingCheck.route": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].licensingCheck.route.jurisdiction": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].licensingCheck.route.practiceArea": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].licensingCheck.state": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "eligible"
+          ]
+        },
+        "output.preview.recipients[].licensingCheck.validUntil": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].name": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].photo": {
+          "kind": "object",
+          "nullable": true,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].photo.assetId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].practiceAreas": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].practiceAreas[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].profileId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].serviceJurisdictions": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].serviceJurisdictions[]": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].services": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[].description": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[].inclusions": {
+          "kind": "string",
+          "nullable": true,
+          "required": true
+        },
+        "output.preview.recipients[].services[].pricing": {
+          "kind": "union",
+          "members": [
+            "object:FixedOrHourly",
+            "object:Quote"
+          ],
+          "nullable": true,
+          "required": true
+        },
+        "output.preview.recipients[].services[].pricing|FixedOrHourly": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[].pricing|FixedOrHourly.amount": {
+          "kind": "number",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[].pricing|FixedOrHourly.basis": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "fixed",
+            "hourly"
+          ]
+        },
+        "output.preview.recipients[].services[].pricing|FixedOrHourly.currency": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[].pricing|Quote": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.preview.recipients[].services[].pricing|Quote.basis": {
+          "kind": "literal",
+          "nullable": false,
+          "required": true,
+          "values": [
+            "quote"
+          ]
+        },
+        "output.preview.summary": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": true,
+      "paginated": false,
+      "path": "/v1/agent/operations/request.own.preview",
+      "provisional": false,
+      "typePrefix": "RequestOwnPreview"
+    },
+    "person:specialty.list": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items": {
+          "kind": "array",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[]": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.items[].active": {
+          "kind": "boolean",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].id": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.items[].label": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": true,
+      "mutation": false,
+      "paginated": false,
+      "path": "/v1/agent/operations/specialty.list",
+      "provisional": false,
+      "typePrefix": "SpecialtyList"
+    }
+  }
+}

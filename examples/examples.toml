@@ -1,0 +1,82 @@
+# Every example, how CI runs it (`uv run rc-sdk examples`, against the local mock),
+# and the text its output must contain. A document shows an example with
+# `<!-- example: <path> -->` right above a code block equal to the file.
+#
+# Environment each example gets: RHOVER_SECRET_KEY (a made-up rho_test_sk_ key),
+# RHOVER_BASE_URL (the mock), RHOVER_ACCESS_TOKEN (a made-up person token),
+# RHOVER_CLIENT_ID (a made-up OAuth client id); webhook receivers also PORT,
+# RHOVER_WEBHOOK_SECRET and RHOVER_WEBHOOK_DB (a temporary file); sign-in apps PORT.
+
+[[example]]
+path = "examples/backend-rest/curl.sh"
+language = "shell"
+run = ["sh", "{path}"]
+expect = '"status": "active"'
+
+[[example]]
+path = "examples/backend-rest/catalog.ts"
+language = "typescript"
+run = ["node", "{path}"]
+expect = "trademark_registration"
+
+[[example]]
+path = "examples/backend-rest/sign-in.ts"
+language = "typescript"
+kind = "oauth-app"
+run = ["node", "{path}"]
+expect = "Connected: active"
+
+[[example]]
+path = "examples/backend-rest/hire.ts"
+language = "typescript"
+run = ["node", "{path}"]
+expect = ": created"
+
+[[example]]
+path = "examples/backend-rest/requests.ts"
+language = "typescript"
+run = ["node", "{path}"]
+expect = "contact_confirmed"
+
+[[example]]
+path = "examples/backend-rest/webhook-receiver.ts"
+language = "typescript"
+kind = "webhook-receiver"
+run = ["node", "{path}"]
+
+[[example]]
+path = "examples/python/catalog.py"
+language = "python"
+run = ["python", "{path}"]
+expect = "introduction fee"
+
+[[example]]
+path = "examples/python/sign_in.py"
+language = "python"
+kind = "oauth-app"
+run = ["python", "{path}"]
+expect = "Connected: active"
+
+[[example]]
+path = "examples/python/hire.py"
+language = "python"
+run = ["python", "{path}"]
+expect = ": created"
+
+[[example]]
+path = "examples/python/requests_async.py"
+language = "python"
+run = ["python", "{path}"]
+expect = "'sent': 3"
+
+[[example]]
+path = "examples/python/webhook_receiver.py"
+language = "python"
+kind = "webhook-receiver"
+run = ["python", "{path}"]
+
+[[example]]
+path = "examples/python/webhook_receiver_async.py"
+language = "python"
+kind = "webhook-receiver"
+run = ["python", "{path}"]

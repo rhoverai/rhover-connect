@@ -1,0 +1,6 @@
+{
+  "name": "rhover-connect-examples",
+  "private": true,
+  "description": "Runnable examples of the Rhover SDKs. CI runs every one against the local mock (rc-sdk examples).",
+  "type": "module"
+}

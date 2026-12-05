@@ -1,0 +1,134 @@
+name: OpenAPI sync
+# Keeps the SDKs in step with Rhover's API. Nightly (once the repository
+# variable RHOVER_OPENAPI_SYNC is "true") and on manual dispatch, it fetches
+# Rhover's published partner OpenAPI document and, when it differs from the
+# vendored openapi/partner.json, vendors it, records its source, retires
+# overlay paths it now describes, regenerates both SDKs, runs their tests and
+# examples against the mock built from the new document, reports the SDK
+# surface changes, and opens (or updates) a pull request. It publishes
+# nothing, and it never merges: a maintainer reviews the pull request, and CI
+# refuses breaking changes without the version bump they need.
+#
+# Not built yet, on purpose: the plan's pull by rhover-go release tag and the
+# SDK contract tests against Rhover's sandbox. No public sandbox exists and
+# rhover-go does not publish release snapshots, so this workflow pulls the
+# published document and tests only against the mock built from it. The
+# "Contract tests against the sandbox" step below stays disabled until both
+# exist.
+#
+# Standard GitHub-hosted runner. Nothing an outside contributor does starts
+# it: there is no pull_request trigger, a schedule runs only on the default
+# branch, and dispatch needs write access. The token can push only the sync
+# branch and open its pull request; checks and tests run before the token is
+# given to git.
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Published document (https). Empty uses the repository variable RHOVER_OPENAPI_URL, else production.
+        type: string
+        default: ""
+permissions: {}
+concurrency:
+  group: openapi-sync
+  cancel-in-progress: false
+env:
+  NPM_CONFIG_UPDATE_NOTIFIER: "false"
+jobs:
+  sync:
+    name: Sync
+    if: >-
+      github.repository == 'rhoverai/rhover-connect' &&
+      (github.event_name == 'workflow_dispatch' || vars.RHOVER_OPENAPI_SYNC == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      SOURCE_URL: ${{ inputs.url || vars.RHOVER_OPENAPI_URL || 'https://mcp.rhover.ai/v1/partner/openapi.json' }}
+      BRANCH: automation/openapi-sync
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install
+        run: |
+          uv sync --locked
+          npm ci --ignore-scripts
+      - name: Vendor the published document
+        id: sync
+        run: uv run rc-sdk sync --url "$SOURCE_URL"
+      - name: Build and test the regenerated SDKs
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          uv run rc-sdk generate --check
+          npm run build
+          npm run check
+          npm test
+          uv run mypy
+          uv run pytest python/tests tools/tests
+          uv run rc-sdk examples
+      # DISABLED until Rhover runs a public sandbox: run the SDK contract
+      # tests against it (an app key and a test person's tokens as secrets).
+      - name: Contract tests against the sandbox
+        if: false
+        run: |
+          echo "No sandbox contract tests exist yet: build them before enabling this step." >&2
+          exit 1
+      - name: SDK surface changes
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          SHA256: ${{ steps.sync.outputs.sha256 }}
+        run: |
+          {
+            echo "Rhover's published partner OpenAPI document changed (sha256 \`$SHA256\`)."
+            echo "This pull request vendors it into \`openapi/partner.json\`, records its source and regenerates both SDKs."
+            echo "The SDK tests and every documentation example passed against the mock built from the new document."
+            echo
+            echo "SDK surface changes against \`main\` (\`rc-sdk compat\`):"
+            echo
+            echo '```text'
+            uv run rc-sdk compat --base origin/main --report-only
+            echo '```'
+            echo
+            echo "If a change is **BREAKING**, CI fails until the SDK version is bumped as \`rc-sdk compat\` says"
+            echo "(\`uv run rc-release --target sdk bump ...\`). Review before merging; nothing is published."
+          } > "$RUNNER_TEMP/body.md"
+          cat "$RUNNER_TEMP/body.md"
+      - name: Open or update the pull request
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          SHA256: ${{ steps.sync.outputs.sha256 }}
+          WRITTEN: ${{ steps.sync.outputs.written }}
+        run: |
+          git switch -C "$BRANCH"
+          mapfile -t written <<< "$WRITTEN"
+          git add -- "${written[@]}"
+          git commit -m "Sync the partner OpenAPI document ($SHA256)" \
+            -m "Vendored from $SOURCE_URL by the OpenAPI sync workflow."
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          if gh pr view "$BRANCH" --json state --jq .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "Sync the partner OpenAPI document" \
+              --body-file "$RUNNER_TEMP/body.md"
+          fi
+          # A pull request opened with this workflow's token starts no pull_request
+          # workflows, so run CI on the branch explicitly; its checks show on the PR.
+          gh workflow run ci.yml --ref "$BRANCH"

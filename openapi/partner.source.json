@@ -1,0 +1,15 @@
+{
+  "document": "openapi/partner.json",
+  "title": "Rhover partner API",
+  "contract": "1",
+  "source": {
+    "kind": "repository",
+    "repository": "rhoverai/rhover-go (private)",
+    "path": "api/openapi/partner.json",
+    "commit": "0196899c386031f7e9c932cf158dce90d728dec6",
+    "committedAt": "2026-12-05T00:51:06-08:00"
+  },
+  "publishedUrl": "https://mcp.rhover.ai/v1/partner/openapi.json",
+  "sha256": "1a635335751e4c23b59e36cc7948338e5046953955bceb713e994e6f7657cd0c",
+  "vendoredAt": "2026-12-05"
+}

@@ -8,6 +8,11 @@ __pycache__/
 build/
 dist/
 
+# JavaScript
+node_modules/
+packages/*/dist/
+*.tsbuildinfo
+
 # Evaluation output (results stay out of the public repository)
 evals/runs/
 

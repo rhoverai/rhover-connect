@@ -195,3 +195,13 @@ def test_hygiene_flags_credentials_and_private_hosts(tmp_path):
     assert "credential" in found
     assert "internal-staging" in found
     assert "c.md" not in found
+
+
+def test_hygiene_flags_rhover_app_keys(tmp_path):
+    key = tmp_path / "k.md"
+    key.write_text("RHOVER_SECRET_KEY=rho_live_sk_" + "A1" * 21 + "b")
+    prefix_only = tmp_path / "p.md"
+    prefix_only.write_text("keys look like rho_live_sk_... and rho_test_pk_...")
+    found = messages(check_public_hygiene(tmp_path, [key, prefix_only]))
+    assert "k.md" in found
+    assert "p.md" not in found

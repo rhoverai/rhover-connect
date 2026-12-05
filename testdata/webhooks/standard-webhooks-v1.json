@@ -1,0 +1,88 @@
+{
+  "scheme": "standard-webhooks-v1",
+  "provisional": true,
+  "note": "Fixed vectors for the provisional webhook scheme (D-285 pending). Both SDKs' tests verify every vector at its own timestamp. Signatures computed with HMAC-SHA256 over id.timestamp.payload (UTF-8) with the base64-decoded secret after whsec_; the first vector is the example published by Standard Webhooks.",
+  "vectors": [
+    {
+      "name": "Standard Webhooks published example",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "id": "msg_p5jXN8AQM9LWM0D4loKWxJek",
+      "timestamp": 1614265330,
+      "payload": "{\"test\": 2432232314}",
+      "signature": "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=",
+      "valid": true
+    },
+    {
+      "name": "thin request notification",
+      "secret": "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "id": "evt_01",
+      "timestamp": 1796400000,
+      "payload": "{\"id\":\"evt_01\",\"type\":\"request.state_changed\",\"data\":{\"requestId\":\"123e4567-e89b-42d3-a456-426614174000\",\"state\":\"accepted\"}}",
+      "signature": "v1,CjPzPt0XkkzDvhMroo/gIbn8tYQsm36GDTDLEk2pRzw=",
+      "valid": true
+    },
+    {
+      "name": "non-ASCII body (UTF-8 bytes are signed)",
+      "secret": "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "id": "evt_02",
+      "timestamp": 1796400000,
+      "payload": "{\"type\":\"webhook.test\",\"note\":\"café, 日本, €5\"}",
+      "signature": "v1,6d5PdGd0vTUe3Tp2YK4s+wQvmAkWrW5XhSuiEKVnOVw=",
+      "valid": true
+    },
+    {
+      "name": "secret rotation: old and new signatures, new one matches",
+      "secret": "whsec_ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoM=",
+      "id": "evt_03",
+      "timestamp": 1796400000,
+      "payload": "{\"id\":\"evt_01\",\"type\":\"request.state_changed\",\"data\":{\"requestId\":\"123e4567-e89b-42d3-a456-426614174000\",\"state\":\"accepted\"}}",
+      "signature": "v1,AJ1kcwMg/oGmEZSYJPMJNnqxBG5jL5BUO0EEpCB0l5U= v1,BtG30PIaHoDmk6i76WCqfRYqikts6+oQpDNkZuk9cGU=",
+      "valid": true
+    },
+    {
+      "name": "payload changed after signing",
+      "secret": "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "id": "evt_01",
+      "timestamp": 1796400000,
+      "payload": "{\"id\":\"evt_01\",\"type\":\"request.state_changed\",\"data\":{\"requestId\":\"123e4567-e89b-42d3-a456-426614174000\",\"state\":\"ended\"}}",
+      "signature": "v1,CjPzPt0XkkzDvhMroo/gIbn8tYQsm36GDTDLEk2pRzw=",
+      "valid": false
+    },
+    {
+      "name": "id changed after signing",
+      "secret": "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "id": "evt_99",
+      "timestamp": 1796400000,
+      "payload": "{\"id\":\"evt_01\",\"type\":\"request.state_changed\",\"data\":{\"requestId\":\"123e4567-e89b-42d3-a456-426614174000\",\"state\":\"accepted\"}}",
+      "signature": "v1,CjPzPt0XkkzDvhMroo/gIbn8tYQsm36GDTDLEk2pRzw=",
+      "valid": false
+    },
+    {
+      "name": "timestamp changed after signing",
+      "secret": "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "id": "evt_01",
+      "timestamp": 1796400001,
+      "payload": "{\"id\":\"evt_01\",\"type\":\"request.state_changed\",\"data\":{\"requestId\":\"123e4567-e89b-42d3-a456-426614174000\",\"state\":\"accepted\"}}",
+      "signature": "v1,CjPzPt0XkkzDvhMroo/gIbn8tYQsm36GDTDLEk2pRzw=",
+      "valid": false
+    },
+    {
+      "name": "signed with another secret",
+      "secret": "whsec_ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoM=",
+      "id": "evt_01",
+      "timestamp": 1796400000,
+      "payload": "{\"id\":\"evt_01\",\"type\":\"request.state_changed\",\"data\":{\"requestId\":\"123e4567-e89b-42d3-a456-426614174000\",\"state\":\"accepted\"}}",
+      "signature": "v1,CjPzPt0XkkzDvhMroo/gIbn8tYQsm36GDTDLEk2pRzw=",
+      "valid": false
+    },
+    {
+      "name": "unknown signature version",
+      "secret": "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "id": "evt_01",
+      "timestamp": 1796400000,
+      "payload": "{\"id\":\"evt_01\",\"type\":\"request.state_changed\",\"data\":{\"requestId\":\"123e4567-e89b-42d3-a456-426614174000\",\"state\":\"accepted\"}}",
+      "signature": "v2,CjPzPt0XkkzDvhMroo/gIbn8tYQsm36GDTDLEk2pRzw=",
+      "valid": false
+    }
+  ]
+}

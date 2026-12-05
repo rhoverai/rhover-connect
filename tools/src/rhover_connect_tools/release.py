@@ -1,13 +1,17 @@
-"""Version and tag the Agent Plugin. Publishes nothing.
+"""Version and tag the Agent Plugin and the SDKs. Publishes nothing.
 
-A release is a version bump of ``plugin/plugin.json`` reviewed and merged like
-any other change, followed by an annotated git tag ``plugin-v<version>`` on
-the merged commit. No package registry, marketplace, directory or GitHub
-release is touched: publishing waits for the owner (CONTRIBUTING.md, "Releasing").
+A release is a version bump reviewed and merged like any other change,
+followed by an annotated git tag on the merged commit: ``plugin-v<version>``
+for the Agent Plugin (``plugin/plugin.json``), ``sdk-v<version>`` for the
+JavaScript and Python SDKs, which share one version. No package registry,
+marketplace, directory or GitHub release is touched: publishing waits for the
+owner (CONTRIBUTING.md, "Releasing").
 
-  rc-release bump patch|minor|major|<X.Y.Z>   edit plugin.json for a release PR
-  rc-release check                            confirm the version can be tagged
-  rc-release tag [--push]                     tag HEAD when the version is new
+  rc-release [--target plugin|sdk] bump patch|minor|major|<X.Y.Z>
+                                              edit the version files for a release PR
+  rc-release [--target plugin|sdk] check      confirm the version can be tagged
+  rc-release [--target plugin|sdk] tag [--push]
+                                              tag HEAD when the version is new
 """
 
 from __future__ import annotations
@@ -22,6 +26,16 @@ from pathlib import Path
 from .validate import SEMVER, discover_skills, validate_plugin
 
 TAG_PREFIX = "plugin-v"
+SDK_TAG_PREFIX = "sdk-v"
+# Every file holding the SDK version, and the pattern of the version in it.
+SDK_VERSION_FILES = [
+    ("packages/sdk-js/package.json", r'(\A\{[^{}]*?"version"\s*:\s*")([^"]*)(")'),
+    ("packages/sdk-js/src/version.ts", r'(export const VERSION = ")([^"]*)(")'),
+    ("python/pyproject.toml", r'(\[project\][^\[]*?\nversion = ")([^"]*)(")'),
+    ("python/src/rhover/_version.py", r'(VERSION = ")([^"]*)(")'),
+    ("package-lock.json", r'("packages/sdk-js": \{\s*"name": "@rhover/sdk",\s*"version": ")([^"]*)(")'),
+    ("uv.lock", r'(name = "rhover"\nversion = ")([^"]*)("\nsource = \{ editable = "python" \})'),
+]
 
 
 def parse_version(version: str) -> tuple[int, int, int, tuple]:
@@ -70,9 +84,71 @@ def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
 
 
-def plugin_tags(repo: Path) -> list[str]:
-    tags = git(repo, "tag", "--list", f"{TAG_PREFIX}*").split()
-    return [t for t in tags if SEMVER.match(t[len(TAG_PREFIX) :])]
+def plugin_tags(repo: Path, prefix: str = TAG_PREFIX) -> list[str]:
+    tags = git(repo, "tag", "--list", f"{prefix}*").split()
+    return [t for t in tags if SEMVER.match(t[len(prefix) :])]
+
+
+def sdk_versions(repo: Path) -> dict[str, str | None]:
+    """The SDK version each version file states (None: the file or the pattern is missing)."""
+    found: dict[str, str | None] = {}
+    for rel, pattern in SDK_VERSION_FILES:
+        path = repo / rel
+        match = re.search(pattern, path.read_text()) if path.is_file() else None
+        found[rel] = match.group(2) if match else None
+    return found
+
+
+def write_sdk_version(repo: Path, version: str) -> None:
+    for rel, pattern in SDK_VERSION_FILES:
+        path = repo / rel
+        text, count = re.subn(pattern, rf"\g<1>{version}\g<3>", path.read_text(), count=1)
+        if count != 1:
+            raise ValueError(f"{rel}: no SDK version found")
+        path.write_text(text)
+
+
+def check_sdk(repo: Path) -> tuple[str, str | None]:
+    """Return (tag, problem) for HEAD's SDK version, as check() does for the plugin.
+
+    The version files must agree, the generated code (including the
+    contract version the package metadata declares) must match the
+    documents, and breaking changes since the last SDK release, a contract
+    version change among them, need the version bump they call for.
+    """
+    from . import codegen, compat, openapi
+    from .sdk import surface_at
+
+    versions = sdk_versions(repo)
+    distinct = {v for v in versions.values()}
+    if None in distinct or len(distinct) != 1:
+        return "", "the SDK version files disagree: " + ", ".join(f"{k}={v}" for k, v in versions.items())
+    version = distinct.pop()
+    assert version is not None
+    if not SEMVER.match(version):
+        return "", f"not a Semantic Version: {version!r}"
+    stale = codegen.stale(repo, openapi.load(repo))
+    if stale:
+        return "", "generated SDK code is stale: " + ", ".join(str(p) for p in stale)
+    tag = SDK_TAG_PREFIX + version
+    existing = plugin_tags(repo, SDK_TAG_PREFIX)
+    if tag in existing:
+        return tag, None
+    newer = [t for t in existing if parse_version(t[len(SDK_TAG_PREFIX) :]) > parse_version(version)]
+    if newer:
+        return tag, f"{version} is older than released {', '.join(sorted(newer))}"
+    if existing:
+        last = max(existing, key=lambda t: parse_version(t[len(SDK_TAG_PREFIX) :]))
+        old = surface_at(repo, last)
+        if old is not None:
+            new = json.loads((repo / codegen.SURFACE_OUT).read_text())
+            changes = compat.compare(old, new)
+            base = last[len(SDK_TAG_PREFIX) :]
+            needed = compat.required_bump(changes, base)
+            if compat.breaking(changes) and not compat.bump_satisfied(base, version, needed):
+                listed = "\n".join(str(c) for c in compat.breaking(changes))
+                return tag, f"breaking changes since {last} need a {needed} bump from {base}:\n{listed}"
+    return tag, None
 
 
 def check(repo: Path) -> tuple[str, str | None]:
@@ -97,17 +173,27 @@ def check(repo: Path) -> tuple[str, str | None]:
     return tag, None
 
 
-def tag_release(repo: Path, push: bool) -> int:
-    tag, problem = check(repo)
+def tag_release(repo: Path, push: bool, target: str = "plugin") -> int:
+    tag, problem = check(repo) if target == "plugin" else check_sdk(repo)
     if problem:
         print(problem, file=sys.stderr)
         return 1
-    if tag in plugin_tags(repo):
+    prefix = TAG_PREFIX if target == "plugin" else SDK_TAG_PREFIX
+    if tag in plugin_tags(repo, prefix):
         tagged = git(repo, "rev-list", "-n", "1", tag).strip()
         print(f"{tag} already released at {tagged[:12]}; nothing to tag")
         return 0
-    skills, _ = discover_skills(repo / "plugin")
-    message = f"Rhover Agent Plugin {tag[len(TAG_PREFIX) :]}\n\nSkills: " + ", ".join(s.name for s in skills)
+    if target == "plugin":
+        skills, _ = discover_skills(repo / "plugin")
+        message = f"Rhover Agent Plugin {tag[len(TAG_PREFIX) :]}\n\nSkills: " + ", ".join(s.name for s in skills)
+    else:
+        from . import codegen
+
+        contract = json.loads((repo / codegen.SURFACE_OUT).read_text())["contractVersion"]
+        message = (
+            f"Rhover SDKs {tag[len(SDK_TAG_PREFIX) :]}\n\nContract version: {contract}\n\n"
+            "@rhover/sdk (packages/sdk-js) and rhover (python), generated from openapi/. Not published."
+        )
     git(repo, "tag", "-a", tag, "-m", message)
     print(f"tagged {tag}")
     if push:
@@ -119,8 +205,11 @@ def tag_release(repo: Path, push: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument(
+        "--target", choices=["plugin", "sdk"], default="plugin", help="the Agent Plugin (default) or the SDKs"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
-    bump_cmd = sub.add_parser("bump", help="set the next plugin version in plugin.json")
+    bump_cmd = sub.add_parser("bump", help="set the next version in the target's version files")
     bump_cmd.add_argument("how", help="major, minor, patch or an explicit X.Y.Z")
     sub.add_parser("check", help="confirm HEAD's plugin version can be tagged")
     tag_cmd = sub.add_parser("tag", help="create the plugin-v<version> tag on HEAD if it is new")
@@ -128,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo = args.repo.resolve()
     manifest = repo / "plugin" / "plugin.json"
+    if args.target == "sdk":
+        return sdk_main(repo, args)
 
     if args.command == "bump":
         current = read_version(manifest)
@@ -147,6 +238,29 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ok: {tag} {'already released' if released else 'will be tagged when this commit reaches main'}")
         return 0
     return tag_release(repo, args.push)
+
+
+def sdk_main(repo: Path, args: argparse.Namespace) -> int:
+    if args.command == "bump":
+        versions = {v for v in sdk_versions(repo).values()}
+        if None in versions or len(versions) != 1:
+            print(f"the SDK version files disagree: {sdk_versions(repo)}", file=sys.stderr)
+            return 1
+        current = versions.pop()
+        assert current is not None
+        new = bump(current, args.how)
+        write_sdk_version(repo, new)
+        print(f"SDK version {current} -> {new} ({', '.join(rel for rel, _ in SDK_VERSION_FILES)})")
+        return 0
+    if args.command == "check":
+        tag, problem = check_sdk(repo)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 1
+        released = tag in plugin_tags(repo, SDK_TAG_PREFIX)
+        print(f"ok: {tag} {'already released' if released else 'will be tagged when this commit reaches main'}")
+        return 0
+    return tag_release(repo, args.push, "sdk")
 
 
 if __name__ == "__main__":
