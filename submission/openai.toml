@@ -16,9 +16,6 @@
 # and no name or profile data. The owner has NOT confirmed it yet; confirm or
 # change it before submitting.
 sign_in_scopes = ["openid", "email", "offline_access"]
-# OAuth client registration ChatGPT should use: "cimd" (Client ID Metadata
-# Document, falling back to dynamic registration) or "dcr".
-client_registration = "cimd"
 
 [publication]
 countries = ["US"]

@@ -1,6 +1,7 @@
 import json
 import shutil
 import struct
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from rhover_connect_tools.openai_listing import (
     raster_size,
 )
 from rhover_connect_tools.release import main as release_main
-from rhover_connect_tools.validate import validate_plugin
+from rhover_connect_tools.validate import check_mcp, load_schemas, validate_plugin
 
 REPO = Path(__file__).resolve().parents[2]
 SCHEMAS = REPO / "schemas" / "agent-plugins"
@@ -237,9 +238,9 @@ def test_agents_marketplace_rules(repo_copy, change, expected):
     assert expected in messages(check_agents_marketplace(repo_copy, repo_copy / "plugin"))
 
 
-def test_agents_marketplace_accepts_a_string_source(repo_copy):
+def test_agents_marketplace_rejects_a_string_source(repo_copy):
     edit_market(repo_copy, lambda d: d["plugins"][0].update(source="./plugin"))
-    assert check_agents_marketplace(repo_copy, repo_copy / "plugin") == []
+    assert "exactly one plugin entry" in messages(check_agents_marketplace(repo_copy, repo_copy / "plugin"))
 
 
 # --- the submission ZIP --------------------------------------------------------------------------
@@ -297,8 +298,11 @@ def test_package_is_the_portable_plugin_plus_only_openai_data(built):
 
 
 def test_portable_mcp_json_carries_no_openai_fields():
-    text = (REPO / "plugin" / "mcp.json").read_text()
-    assert "extensions" not in text and "com.openai" not in text
+    config = json.loads((REPO / "plugin" / "mcp.json").read_text())
+    assert config["mcpServers"]
+    assert all("extensions" not in server for server in config["mcpServers"].values())
+    manifest = json.loads((REPO / "plugin" / "plugin.json").read_text())
+    assert errors(check_mcp(REPO / "plugin", load_schemas(SCHEMAS), manifest)) == []
 
 
 def test_sign_in_scopes_are_one_setting(tmp_path):
@@ -307,19 +311,33 @@ def test_sign_in_scopes_are_one_setting(tmp_path):
         shutil.copytree(REPO / rel, repo / rel)
     settings = repo / "submission" / "openai.toml"
     text = settings.read_text()
-    default = 'sign_in_scopes = ["openid", "email", "offline_access"]'
-    assert text.count(default) == 1
-    settings.write_text(text.replace(default, 'sign_in_scopes = ["x"]'))
+    default = ["openid", "email", "offline_access"]
+    assert tomllib.loads(text)["auth"] == {"sign_in_scopes": default}
+    settings.write_text(text.replace(f"sign_in_scopes = {json.dumps(default)}", 'sign_in_scopes = ["x"]'))
+    assert tomllib.loads(settings.read_text())["auth"] == {"sign_in_scopes": ["x"]}
     config = json.loads(read_zip(submission.build(repo, tmp_path / "out"))["mcp.json"])
     assert config["mcpServers"]["rhover"]["extensions"]["com.openai"]["auth"]["defaultScopes"] == ["x"]
 
 
 def test_review_prompts_come_from_the_evaluation_scenarios(built):
     review = json.loads(read_zip(built)["plugin.json"])["extensions"]["com.openai"]["review"]
-    prompts = submission.scenario_prompts(REPO)
-    settings = submission.load_settings(REPO)
-    for kind, entries in (("positive", settings.positive), ("negative", settings.negative)):
-        assert [c["prompt"] for c in review["test_cases"][kind]] == [prompts[e["scenario"]] for e in entries]
+    prompts: dict[str, list[str]] = {}
+    for path in (REPO / "evals" / "scenarios").glob("*.toml"):
+        for scenario in tomllib.loads(path.read_text())["scenario"]:
+            prompts.setdefault(scenario["id"], []).append(scenario["prompt"].strip())
+    settings = tomllib.loads((REPO / "submission" / "openai.toml").read_text())["review"]
+    for kind in ("positive", "negative"):
+        expected = []
+        for entry in settings[kind]:
+            [prompt] = prompts[entry["scenario"]]
+            expected.append(prompt)
+        assert [c["prompt"] for c in review["test_cases"][kind]] == expected
+
+
+def test_checker_reports_an_unreadable_mcp_json(built, tmp_path):
+    for data in (b"{not json", b"\xff\xfe"):
+        findings = errors(variant(built, tmp_path, lambda f, data=data: f.update({"mcp.json": data})))
+        assert any(f.path == "mcp.json" and "is not valid UTF-8 JSON" in f.message for f in findings)
 
 
 def write_zip(path, files, mutate=None):
@@ -393,7 +411,8 @@ def auth(change):
         (auth(lambda a: a.update(clientSecret="x")), "must not contain 'clientSecret'"),
         (auth(lambda a: a.update(type="api_key")), "type must be oauth"),
         (auth(lambda a: a.update(type="bearer")), "type must be one of"),
-        (auth(lambda a: a.update(client={"mode": "provided", "clientId": "x"})), "must be cimd or dcr"),
+        (auth(lambda a: a.update(client={"mode": "provided", "clientId": "x"})), "client.mode must be cimd"),
+        (auth(lambda a: a.update(client={"mode": "dcr"})), "client.mode must be cimd"),
         (auth(lambda a: a.update(client={"mode": "cimd", "clientId": "x"})), "must hold only mode"),
         (auth(lambda a: a.pop("defaultScopes")), "defaultScopes must name the sign-in scopes"),
         (auth(lambda a: a.update(defaultScopes=["openid", "openid"])), "repeats a scope"),

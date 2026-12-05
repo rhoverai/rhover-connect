@@ -7,8 +7,9 @@ conformant client. So ``plugin/mcp.json`` stays canonical, and this module
 builds a separate package for the OpenAI portal:
 
 - the portable package from ``plugin/``, byte for byte, except
-- ``mcp.json`` with the OpenAI-only server block (sign-in scopes and client
-  registration from ``submission/openai.toml``), and
+- ``mcp.json`` with the OpenAI-only server block (OAuth with Client ID
+  Metadata Document registration and the sign-in scopes from
+  ``submission/openai.toml``), and
 - ``plugin.json`` with ``review`` and ``publication`` under
   ``extensions["com.openai"]``, the review cases' prompts copied from the
   evaluation scenarios they name.
@@ -40,6 +41,7 @@ from . import openai_listing as listing
 from .validate import (
     SECRET_PATTERNS,
     Finding,
+    _read_json,
     check_manifest,
     check_mcp,
     check_skill,
@@ -70,8 +72,8 @@ NEGATIVE_CASES = 3
 CASE_DESCRIPTION_MAX = 4000
 AUTH_TYPES = ("none", "oauth", "mixed", "api_key")
 CLIENT_MODES = ("provided", "dcr", "cimd")
-# Registration methods this package may declare: no client ID or secret in the package.
-PACKAGE_CLIENT_MODES = ("cimd", "dcr")
+# The registration method the package declares: no client ID or secret in the package.
+PACKAGE_CLIENT_MODE = "cimd"
 AUTH_URL_FIELDS = (
     "authorizationUrl",
     "tokenUrl",
@@ -100,7 +102,6 @@ NOT_CHECKED = (
 @dataclass(frozen=True)
 class Settings:
     scopes: list[str]
-    client_registration: str
     countries: list[str]
     release_notes: str
     demo_recording_url: str
@@ -113,7 +114,6 @@ def load_settings(repo: Path) -> Settings:
     auth, publication, review = data.get("auth", {}), data.get("publication", {}), data.get("review", {})
     return Settings(
         scopes=list(auth.get("sign_in_scopes", [])),
-        client_registration=auth.get("client_registration", ""),
         countries=list(publication.get("countries", [])),
         release_notes=publication.get("release_notes", ""),
         demo_recording_url=review.get("demo_recording_url", ""),
@@ -166,7 +166,7 @@ def submission_mcp(repo: Path, settings: Settings) -> dict:
     if len(servers) != 1:
         raise ValueError(f"plugin/mcp.json must declare exactly one server for submission, not {len(servers)}")
     server = next(iter(servers.values()))
-    auth = {"type": "oauth", "client": {"mode": settings.client_registration}, "defaultScopes": settings.scopes}
+    auth = {"type": "oauth", "client": {"mode": PACKAGE_CLIENT_MODE}, "defaultScopes": settings.scopes}
     server["extensions"] = {NAMESPACE: {"auth": auth}}
     return config
 
@@ -343,9 +343,9 @@ def check_package(root: Path, schemas_dir: Path) -> list[Finding]:
         if (root / rel).exists():
             findings.append(Finding(rel, "public submission rejects registered-app references and lifecycle hooks"))
     for name in ("plugin.json", "mcp.json"):
-        path = root / name
-        if path.is_file():
-            for key in _keys(json.loads(path.read_text(encoding="utf-8"))):
+        if (root / name).is_file():
+            data, _ = _read_json(root, name)
+            for key in _keys(data):
                 if key in FORBIDDEN_KEYS:
                     findings.append(Finding(name, f"must not contain {key!r}; enter it in the portal instead"))
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
@@ -398,10 +398,11 @@ def check_submission_mcp(root: Path, schemas: dict, manifest: dict) -> tuple[dic
     Agent Plugins ``mcp.json``: the package adds only that block.
     """
     where = "mcp.json"
-    path = root / where
-    if not path.is_file():
+    if not (root / where).is_file():
         return {}, [Finding(where, "a plugin with an MCP server must include mcp.json")]
-    config = json.loads(path.read_text(encoding="utf-8"))
+    config, problems = _read_json(root, where)
+    if problems:
+        return {}, problems
     servers = config.get("mcpServers") if isinstance(config, dict) else None
     if not isinstance(servers, dict):
         return {}, [Finding(where, "mcpServers must be an object")]
@@ -448,8 +449,8 @@ def check_auth(auth: object, where: str) -> list[Finding]:
         mode = client.get("mode") if isinstance(client, dict) else None
         if mode not in CLIENT_MODES:
             findings.append(Finding(where, f"{field}.client.mode must be one of {', '.join(CLIENT_MODES)}"))
-        elif mode not in PACKAGE_CLIENT_MODES:
-            findings.append(Finding(where, f"{field}.client.mode must be cimd or dcr: no client ID in the package"))
+        elif mode != PACKAGE_CLIENT_MODE:
+            findings.append(Finding(where, f"{field}.client.mode must be {PACKAGE_CLIENT_MODE}"))
         elif set(client) - {"mode"}:
             findings.append(Finding(where, f"{field}.client must hold only mode for {mode}"))
     for key in ("baseScopes", "defaultScopes", "oidcScopesSupported"):

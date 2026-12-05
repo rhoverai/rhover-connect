@@ -443,8 +443,7 @@ def check_agents_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding
     if len(entries) != 1:
         return findings + [Finding(where, f"needs exactly one plugin entry with local source path {source!r}")]
     entry = entries[0]
-    raw = entry.get("source")
-    if isinstance(raw, dict) and raw.get("source") != "local":
+    if entry["source"].get("source") != "local":
         findings.append(Finding(where, 'source.source must be "local" for the package in this repository'))
     if entry.get("name") != manifest.get("name"):
         findings.append(Finding(where, f"name {entry.get('name')!r} differs from plugin.json {manifest.get('name')!r}"))
@@ -468,8 +467,6 @@ def check_agents_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding
 
 
 def _source_path(source: object) -> str | None:
-    if isinstance(source, str):
-        return source.rstrip("/")
     if isinstance(source, dict) and isinstance(source.get("path"), str):
         return source["path"].rstrip("/")
     return None

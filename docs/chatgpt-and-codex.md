@@ -14,7 +14,7 @@ Nothing in this repository uploads, publishes or submits anything, and no comman
 | Icons | `plugin/com.openai/` | Logo and composer icon, light and dark, as square SVGs. They live in the namespace directory the specification requires for client-specific files. |
 | Onboarding skill | `plugin/skills/rhover-get-started/` | What Rhover covers, the Connect step, Allow on Rhover's page, approval and request emails. ChatGPT runs it when a person sets the plugin up; other clients load it like any skill. |
 | Repository marketplace | `.agents/plugins/marketplace.json` | Lets ChatGPT desktop and Codex install the plugin from this repository. Its entry points at `./plugin`. |
-| Submission settings | `submission/openai.toml` | Sign-in scopes, client registration, review cases and publication details, used only for the submission package. |
+| Submission settings | `submission/openai.toml` | Sign-in scopes, review cases and publication details, used only for the submission package. |
 | Submission tool | `uv run rc-release --target openai ...` | Builds the submission ZIP and checks it offline. |
 
 `uv run rc-validate` holds the listing to the directory's final submission limits (lengths, one-line fields, category,
@@ -47,8 +47,9 @@ uv run rc-release --target openai check dist/openai/rhover-0.1.0.zip   # check a
 
 The ZIP holds the portable package from `plugin/`, byte for byte, except two files:
 
-- `mcp.json` gains, on Rhover's one server, `extensions["com.openai"].auth` with `type: "oauth"`, the client
-  registration (`cimd`, falling back to dynamic registration) and the sign-in scopes as `defaultScopes`;
+- `mcp.json` gains, on Rhover's one server, `extensions["com.openai"].auth` with `type: "oauth"`, Client ID
+  Metadata Document registration (`client.mode: "cimd"`, always; the package carries no client ID) and the sign-in
+  scopes as `defaultScopes`;
 - `plugin.json` gains `review` (five positive and three negative cases, and the walkthrough video link once recorded)
   and `publication` (countries and release notes) under `extensions["com.openai"]`. Each case's prompt is copied from
   the evaluation scenario it names, so reviewers try what the [evaluations](../evals/README.md) measure.
