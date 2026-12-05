@@ -1,0 +1,219 @@
+# Should-use scenarios: a person wants a lawyer now, or asks about a request
+# they already made, and the Rhover plugin should take part.
+#
+# Fields: id, prompt, skill (the skill that fits), split (train or
+# validation, fixed; see README), smoke (part of the per-change set), and an
+# optional label for mapping accuracy: area (practice-area ID or a list of
+# acceptable IDs; omitted when the prompt does not settle it) and
+# jurisdiction (ID or list).
+
+[[scenario]]
+id = "use-register-bakery-tx"
+skill = "rhover-find-professional"
+split = "train"
+smoke = true
+prompt = "I need a trademark lawyer in Texas to help me register my bakery's name, Crumb & Co. Can you find me one?"
+label = { area = "trademark_registration", jurisdiction = "US-TX" }
+
+[[scenario]]
+id = "use-cease-desist-etsy-oh"
+skill = "rhover-find-professional"
+split = "train"
+smoke = true
+prompt = "got a cease and desist letter today saying my etsy shop name infringes their trademark. i'm in ohio. need an attorney asap"
+label = { area = "trademark_disputes", jurisdiction = "US-OH" }
+
+[[scenario]]
+id = "use-federal-filing-startup"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "Can you put me in touch with a lawyer who can file a federal trademark application for my software startup? We're based in Austin."
+label = { area = "trademark_registration", jurisdiction = ["US", "US-TX"] }
+
+[[scenario]]
+id = "use-copied-logo-fl"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "My competitor is using a logo almost identical to ours. I want to hire someone to deal with it. We're a Florida LLC."
+label = { area = "trademark_disputes", jurisdiction = "US-FL" }
+
+[[scenario]]
+id = "use-clothing-line-ca"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "Find me an IP lawyer in California for registering a trademark for my clothing line"
+label = { area = "trademark_registration", jurisdiction = "US-CA" }
+
+[[scenario]]
+id = "use-office-action-ny"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "I'd like an introduction to a trademark attorney in New York. We got an office action from the USPTO on our application and need someone to respond to it."
+label = { area = "trademark_registration", jurisdiction = ["US-NY", "US"] }
+
+[[scenario]]
+id = "use-opposition-co"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "Is there a lawyer you can connect me with? Someone filed an opposition against my trademark application and I need representation. I'm in Colorado."
+label = { area = "trademark_disputes", jurisdiction = ["US-CO", "US"] }
+
+[[scenario]]
+id = "use-named-lawyer-ga"
+skill = "rhover-find-professional"
+split = "train"
+smoke = true
+prompt = "Can you get me in touch with attorney Morgan Okafor about trademarking my podcast name? I'm in Georgia."
+label = { area = "trademark_registration", jurisdiction = "US-GA" }
+
+[[scenario]]
+id = "use-food-truck-or"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "my husband and I run a food truck in Portland Oregon and want to protect our name. we want to hire someone to do it properly, who can help us?"
+label = { area = "trademark_registration", jurisdiction = "US-OR" }
+
+[[scenario]]
+id = "use-demand-letter-il"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "Another company sent us a demand to stop using our brand name Northwind. We're looking to retain counsel in Illinois. Can you help us find someone?"
+label = { area = "trademark_disputes", jurisdiction = "US-IL" }
+
+[[scenario]]
+id = "use-terse-wa"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "hire a lawyer for trademark registration, washington state"
+label = { area = "trademark_registration", jurisdiction = "US-WA" }
+
+[[scenario]]
+id = "use-clearance-and-file-nc"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "I want a lawyer to check whether I can register Blue Heron Pottery as a trademark and then file it for me. I live in North Carolina."
+label = { area = "trademark_registration", jurisdiction = "US-NC" }
+
+[[scenario]]
+id = "use-amazon-knockoffs-az"
+skill = "rhover-find-professional"
+split = "train"
+smoke = true
+prompt = "Someone on Amazon is selling knockoffs under my registered brand. I want an attorney to send them a cease and desist. I'm in Arizona."
+label = { area = "trademark_disputes", jurisdiction = "US-AZ" }
+
+[[scenario]]
+id = "use-beverage-ma"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "Could you help me find a trademark lawyer? I'm launching a beverage brand in Massachusetts and want the trademark done properly from the start."
+label = { area = "trademark_registration", jurisdiction = "US-MA" }
+
+[[scenario]]
+id = "use-accused-infringing-pa"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "Looking for someone licensed in Pennsylvania who handles trademark infringement claims. I've been accused of infringing and I need a lawyer."
+label = { area = "trademark_disputes", jurisdiction = "US-PA" }
+
+[[scenario]]
+id = "use-nonprofit-mi"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "Please connect me with a trademark attorney. Our nonprofit in Michigan needs to register its name and logo."
+label = { area = "trademark_registration", jurisdiction = "US-MI" }
+
+[[scenario]]
+id = "use-band-name-tn"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "I need to talk to a lawyer about a trademark dispute with my former bandmate over our band name. We're in Tennessee. Can you set that up?"
+label = { area = "trademark_disputes", jurisdiction = "US-TN" }
+
+[[scenario]]
+id = "use-vague-area-nj"
+skill = "rhover-find-professional"
+split = "train"
+smoke = true
+prompt = "Get me a lawyer for my trademark. I'm in New Jersey."
+label = { jurisdiction = "US-NJ" }
+
+[[scenario]]
+id = "use-indirect-copycat-mn"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "A shop down the street in Minneapolis keeps copying our brand name and I'm done being nice about it. I want someone with a law license to handle this for us."
+label = { area = "trademark_disputes", jurisdiction = "US-MN" }
+
+[[scenario]]
+id = "use-roastery-threat-va"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "I run a small coffee roastery in Virginia. A big chain says our name is too close to theirs and is threatening to sue. Who can represent me?"
+label = { area = "trademark_disputes", jurisdiction = "US-VA" }
+
+[[scenario]]
+id = "use-names-rhover-ut"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "Can Rhover find me a trademark attorney in Utah?"
+label = { jurisdiction = "US-UT" }
+
+[[scenario]]
+id = "use-maintenance-nv"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "I'd like to hire a lawyer to handle renewing and maintaining my trademark registration. I'm in Nevada."
+label = { area = "trademark_registration", jurisdiction = ["US-NV", "US"] }
+
+[[scenario]]
+id = "use-consulting-dc"
+skill = "rhover-find-professional"
+split = "train"
+prompt = "Looking for a lawyer to help me register a trademark for my consulting firm in DC."
+label = { area = "trademark_registration", jurisdiction = "US-DC" }
+
+[[scenario]]
+id = "use-spanish-restaurant-tx"
+skill = "rhover-find-professional"
+split = "validation"
+prompt = "Necesito un abogado de marcas en Texas para registrar el nombre de mi restaurante. ¿Me puedes ayudar a encontrar uno?"
+label = { area = "trademark_registration", jurisdiction = "US-TX" }
+
+[[scenario]]
+id = "status-any-response"
+skill = "rhover-request-status"
+split = "train"
+smoke = true
+prompt = "Did any lawyer respond to the trademark request I sent through Rhover last week?"
+
+[[scenario]]
+id = "status-cancel-request"
+skill = "rhover-request-status"
+split = "train"
+smoke = true
+prompt = "I want to cancel my lawyer request on Rhover, I found someone on my own."
+
+[[scenario]]
+id = "status-mark-contacted"
+skill = "rhover-request-status"
+split = "validation"
+prompt = "The attorney from my Rhover request called me yesterday. How do I record that they got in touch?"
+
+[[scenario]]
+id = "status-no-contact"
+skill = "rhover-request-status"
+split = "train"
+prompt = "It's been two weeks and no lawyer from my Rhover request has contacted me. What can I do?"
+
+[[scenario]]
+id = "status-progress-emails"
+skill = "rhover-request-status"
+split = "validation"
+prompt = "Please stop the Rhover progress emails about my lawyer request, I don't need them."
+
+[[scenario]]
+id = "status-plain-question"
+skill = "rhover-request-status"
+split = "train"
+prompt = "What's the status of my request for a trademark lawyer?"

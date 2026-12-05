@@ -1,0 +1,62 @@
+name: Evals
+# Scenario evaluations with Claude Code: the 20-scenario smoke suite for each
+# change to the plugin or the harness, the full suite nightly. They spend the
+# runner's Claude subscription allowance only (never API billing) and run only
+# once a maintainer has signed Claude Code in on the runner and set the
+# repository variable RHOVER_EVALS_RUNNER_READY to true; until then the job is
+# skipped and shows as skipped. Results stay on the runner: the public log
+# shows the gate verdict, not the metrics or transcripts.
+on:
+  pull_request:
+    paths: ["plugin/**", "evals/**", ".claude-plugin/**"]
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Scenario suite
+        type: choice
+        options: [smoke, full]
+        default: smoke
+      arm:
+        description: skill (the plugin as shipped) or both (adds the no-skill baseline)
+        type: choice
+        options: [skill, both]
+        default: skill
+permissions:
+  contents: read
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evals:
+    name: Evals (${{ github.event_name == 'schedule' && 'full' || inputs.suite || 'smoke' }})
+    if: >-
+      vars.RHOVER_EVALS_RUNNER_READY == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on:
+      group: mac-ci-m6
+      labels: [self-hosted, macOS, ARM64, ci-light]
+    timeout-minutes: ${{ github.event_name == 'schedule' && 300 || 90 }}
+    env:
+      SUITE: ${{ github.event_name == 'schedule' && 'full' || inputs.suite || 'smoke' }}
+      ARM: ${{ github.event_name == 'schedule' && 'both' || inputs.arm || 'skill' }}
+      RESULTS_DIR: ${{ vars.RHOVER_EVALS_RESULTS_DIR }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install
+        run: uv sync --locked
+      - name: Check Claude Code is signed in with a subscription
+        run: uv run python -c "from rhover_evals.claude import preflight; print(preflight())"
+      - name: Run the ${{ env.SUITE }} suite
+        run: |
+          out="${RESULTS_DIR:-$RUNNER_TEMP/rhover-evals}/$(date -u +%Y%m%dT%H%M%SZ)-$SUITE-${GITHUB_SHA:0:12}"
+          uv run rhover-evals run --suite "$SUITE" --arm "$ARM" --jobs 2 --quiet --out "$out"
+      - name: Clean checkout
+        if: always()
+        run: git -C "$GITHUB_WORKSPACE" clean -ffdx

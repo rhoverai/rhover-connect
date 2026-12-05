@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "rhover",
+  "version": "0.1.0",
+  "description": "Find and contact licensed U.S. lawyers through Rhover when a person asks for one, with the person's explicit approval before anything is sent.",
+  "author": {
+    "name": "Rhover",
+    "url": "https://rhover.ai"
+  },
+  "homepage": "https://github.com/rhoverai/rhover-connect/tree/main/plugin",
+  "repository": "https://github.com/rhoverai/rhover-connect",
+  "license": "Apache-2.0",
+  "keywords": ["lawyer", "legal", "trademark", "hiring", "mcp"]
+}

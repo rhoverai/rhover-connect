@@ -1,0 +1,35 @@
+# Development workspace for the repository's own tooling (plugin validation,
+# release tagging and the evaluation harness). It is not a published package.
+[project]
+name = "rhover-connect-workspace"
+version = "0"
+requires-python = ">=3.11"
+
+[dependency-groups]
+dev = [
+    "rhover-connect-tools",
+    "rhover-evals",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["tools", "evals"]
+
+[tool.uv.sources]
+rhover-connect-tools = { workspace = true }
+rhover-evals = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tools/tests", "evals/tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]

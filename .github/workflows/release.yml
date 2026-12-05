@@ -1,0 +1,41 @@
+name: Release
+# Tags a new plugin version when one reaches main: plugin-v<version>, an
+# annotated tag on the merged commit. It publishes nothing: no package
+# registry, marketplace, directory or GitHub release (CONTRIBUTING.md,
+# "Releasing").
+on:
+  push:
+    branches: [main]
+    paths: ["plugin/**", ".claude-plugin/**"]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  tag:
+    name: Tag
+    if: github.repository == 'rhoverai/rhover-connect'
+    runs-on:
+      group: mac-ci-m6
+      labels: [self-hosted, macOS, ARM64, ci-light]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install
+        run: uv sync --locked
+      - name: Tag a new plugin version
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: uv run rc-release tag --push
+      - name: Clean checkout
+        if: always()
+        run: git -C "$GITHUB_WORKSPACE" clean -ffdx

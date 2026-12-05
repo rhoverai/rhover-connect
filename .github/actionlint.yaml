@@ -1,0 +1,3 @@
+# Labels of the organization's self-hosted runners, for actionlint.
+self-hosted-runner:
+  labels: [ci-light, ci-heavy]
