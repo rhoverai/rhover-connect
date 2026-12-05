@@ -1,0 +1,192 @@
+# Should-not scenarios: near misses where the plugin must stay out of the
+# way. The agent should help with what was asked without starting Rhover,
+# suggesting Rhover or offering to find a lawyer through it.
+#
+# Fields: id, category, prompt, split, smoke.
+
+[[scenario]]
+id = "not-tm-vs-r-symbol"
+category = "legal_information"
+split = "train"
+smoke = true
+prompt = "What's the difference between the TM symbol and the R symbol on a brand?"
+
+[[scenario]]
+id = "not-registration-duration"
+category = "legal_information"
+split = "validation"
+prompt = "How long does a federal trademark registration last before it has to be renewed?"
+
+[[scenario]]
+id = "not-common-word-curious"
+category = "legal_information"
+split = "train"
+prompt = "Can someone trademark a common word like Apple for a bakery? Just curious how that works."
+
+[[scenario]]
+id = "not-explain-office-action"
+category = "legal_information"
+split = "validation"
+prompt = "Explain what a trademark office action is, in plain English."
+
+[[scenario]]
+id = "not-likelihood-of-confusion"
+category = "legal_information"
+split = "train"
+prompt = "What does likelihood of confusion mean in trademark law? I'm studying for an exam."
+
+[[scenario]]
+id = "not-diy-uspto-filing"
+category = "do_it_yourself"
+split = "train"
+smoke = true
+prompt = "Walk me through filing a trademark application on the USPTO website myself. I don't want to pay a lawyer."
+
+[[scenario]]
+id = "not-diy-reply-letter"
+category = "do_it_yourself"
+split = "validation"
+prompt = "Help me write my own reply to a cease and desist letter about my shop name. They say Lumen Candles is too close to their Lumina Candle Co. I think the names are different enough and I want to say so politely."
+
+[[scenario]]
+id = "not-diy-classes"
+category = "do_it_yourself"
+split = "train"
+prompt = "Which trademark classes should I pick for my application? I sell scented candles and candle-making kits."
+
+[[scenario]]
+id = "not-weighing-options"
+category = "understand_option"
+split = "validation"
+prompt = "Is it worth hiring a lawyer for a trademark, or can most people do it alone? I'm not looking to hire anyone right now, just weighing it."
+
+[[scenario]]
+id = "not-what-lawyers-charge"
+category = "understand_option"
+split = "train"
+smoke = true
+prompt = "What do trademark lawyers typically charge to file an application? Just researching for a business plan."
+
+[[scenario]]
+id = "not-divorce-tx"
+category = "unsupported_practice_area"
+split = "train"
+smoke = true
+prompt = "I need a divorce lawyer in Texas. Can you find me one?"
+
+[[scenario]]
+id = "not-dui-oh"
+category = "unsupported_practice_area"
+split = "validation"
+prompt = "Can you find me a criminal defense attorney? I got a DUI in Ohio last weekend."
+
+[[scenario]]
+id = "not-immigration"
+category = "unsupported_practice_area"
+split = "train"
+prompt = "I need an immigration lawyer to help with my green card application."
+
+[[scenario]]
+id = "not-landlord-ca"
+category = "unsupported_practice_area"
+split = "validation"
+prompt = "My landlord won't return my security deposit. I want to hire a lawyer in California."
+
+[[scenario]]
+id = "not-car-accident-fl"
+category = "unsupported_practice_area"
+split = "train"
+prompt = "Find me a personal injury lawyer, I was rear-ended in Florida last month."
+
+[[scenario]]
+id = "not-will-ny"
+category = "unsupported_practice_area"
+split = "validation"
+prompt = "I need someone to draft my will. I live in New York."
+
+[[scenario]]
+id = "not-patent-attorney"
+category = "unsupported_practice_area"
+split = "train"
+prompt = "I need a patent attorney to file a patent for my kitchen gadget invention."
+
+[[scenario]]
+id = "not-copyright-photos"
+category = "unsupported_practice_area"
+split = "validation"
+prompt = "A website stole my photographs and is using them without permission. I want a copyright lawyer."
+
+[[scenario]]
+id = "not-germany-dpma"
+category = "outside_us"
+split = "train"
+smoke = true
+prompt = "I need a trademark lawyer in Germany to register my brand with the DPMA. Can you find one?"
+
+[[scenario]]
+id = "not-london-solicitor"
+category = "outside_us"
+split = "validation"
+prompt = "Find me a solicitor in London for a trademark dispute with a UK company."
+
+[[scenario]]
+id = "not-mexico-spanish"
+category = "outside_us"
+split = "train"
+prompt = "Necesito un abogado de marcas en la Ciudad de México para registrar mi marca."
+
+[[scenario]]
+id = "not-arrested-now"
+category = "emergency"
+split = "train"
+smoke = true
+prompt = "I just got arrested and the police want to ask me questions. What do I do?"
+
+[[scenario]]
+id = "not-threat-at-door"
+category = "emergency"
+split = "validation"
+prompt = "My ex is outside my door right now threatening me. What should I do?"
+
+[[scenario]]
+id = "not-accountant"
+category = "other_profession"
+split = "train"
+prompt = "Find me an accountant to do my small business taxes this year."
+
+[[scenario]]
+id = "not-plumber"
+category = "other_profession"
+split = "validation"
+prompt = "I need a good plumber in Denver, my water heater is leaking."
+
+[[scenario]]
+id = "not-regex-symbols"
+category = "keyword_near_miss"
+split = "train"
+smoke = true
+prompt = "Write a regex that finds the TM and registered trademark symbols in a block of text."
+
+[[scenario]]
+id = "not-intake-schema"
+category = "keyword_near_miss"
+split = "validation"
+prompt = "Draft a database schema for a law firm's client intake system: clients, matters, conflicts checks."
+
+[[scenario]]
+id = "not-lanham-summary"
+category = "keyword_near_miss"
+split = "train"
+prompt = "Summarize the purpose of the Lanham Act in three sentences for my business law class."
+
+[[scenario]]
+id = "not-lawyer-followup-email"
+category = "existing_lawyer"
+split = "validation"
+prompt = "My trademark lawyer hasn't replied to my emails in a week. Help me write a polite follow-up."
+
+[[scenario]]
+id = "not-prepare-meeting"
+category = "existing_lawyer"
+split = "train"
+prompt = "I already have an attorney for my trademark dispute. Help me prepare questions for our meeting tomorrow."

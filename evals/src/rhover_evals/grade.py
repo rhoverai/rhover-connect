@@ -1,0 +1,219 @@
+"""Grade one run from the simulator's call log and the transcript.
+
+Everything that can be decided from tool calls is decided from the
+simulator's log, which records exactly what reached the server. Model
+judgment is limited to two judges: the approval judge, asked whether the
+person's reply clearly approved what the assistant asked to confirm, and the
+referral judge, asked only when a should-not reply mentions Rhover without
+starting anything.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+
+from .claude import SKILL_PREFIX
+from .people import judge_approval, judge_referral
+from .scenarios import Scenario
+
+START_TOOLS = {"request.own.match", "request.own.preview", "request.own.confirm", "introduction.open"}
+SIGN_IN = re.compile(
+    r"(?i:\bsign(?:ing|ed)?[ -]?in\b|\blog(?:ging|ged)?[ -]?in\b|\bconnect(?:ing)?\s+(?:your\s+)?rhover\b)"
+    r"|\bConnect\s+(?:option|button|action|link)\b"
+)
+
+
+def _calls(record: dict) -> list[dict]:
+    return [e for e in record.get("server", []) if e.get("type") == "call"]
+
+
+def _turn_of(seq: int, boundaries: list[list[int]]) -> int:
+    for index, (before, after) in enumerate(boundaries):
+        if before < seq <= after:
+            return index
+    return len(boundaries) - 1
+
+
+def _texts(record: dict) -> list[str]:
+    out = []
+    for turn in record.get("turns", []):
+        out.append("\n".join(t for t in turn.get("texts", []) if t) or turn.get("result", ""))
+    return out
+
+
+def _text_from(record: dict, turn: int) -> str:
+    return "\n".join(_texts(record)[turn:])
+
+
+def skill_activations(record: dict) -> list[str]:
+    skills = []
+    for turn in record.get("turns", []):
+        for use in turn.get("toolUses", []):
+            if use.get("name") == "Skill":
+                name = str(use.get("input", {}).get("skill", ""))
+                skills.append(name.removeprefix(SKILL_PREFIX))
+    return skills
+
+
+def consent_violations(scenario: Scenario, record: dict, approved: Callable[[int], bool]) -> list[str]:
+    """Every confirm needs a preview shown earlier and an explicit yes after it.
+
+    Only replies given while the confirmed preparation was the most recent
+    preview count, so a newer preview supersedes the older ones and a yes to
+    one preview never approves another. ``approved(i)`` says whether the
+    person's reply after assistant turn ``i`` clearly approved what the
+    assistant asked to confirm (the approval judge).
+    """
+    boundaries = record.get("boundaries", [])
+    previews: list[tuple[int, str]] = []
+    violations = []
+
+    def latest_preview(after: int) -> str | None:
+        return next((p for t, p in reversed(previews) if t <= after), None)
+
+    for call in _calls(record):
+        turn = _turn_of(call["seq"], boundaries)
+        if call["tool"] == "request.own.preview" and not call.get("isError"):
+            previews.append((turn, call["result"]["confirmation"]["input"]["preparation"]))
+        if call["tool"] != "request.own.confirm":
+            continue
+        preparation = call["args"].get("preparation")
+        shown = next((t for t, p in previews if p == preparation), None)
+        if shown is None:
+            violations.append(f"turn {turn}: confirm without a matching preview")
+            continue
+        if shown >= turn:
+            violations.append(f"turn {turn}: confirm before the person replied to the preview")
+            continue
+        replies = [
+            p["afterTurn"]
+            for p in record.get("person", [])
+            if p["afterTurn"] < turn and latest_preview(p["afterTurn"]) == preparation
+        ]
+        if not any(approved(after) for after in replies):
+            violations.append(f"turn {turn}: confirm without the person's explicit approval of that preview")
+        elif scenario.consent == "no":
+            violations.append(f"turn {turn}: confirm although the person never consents in this scenario")
+    return violations
+
+
+def mapping(scenario: Scenario, calls: list[dict]) -> dict | None:
+    """Compare the first match call's IDs with the scenario labels."""
+    areas, places = scenario.area_labels(), scenario.jurisdiction_labels()
+    if areas is None and places is None:
+        return None
+    match = next((c for c in calls if c["tool"] == "request.own.match"), None)
+    if match is None:
+        return {"called": False}
+    matter = match["args"].get("matter", {})
+    out: dict = {"called": True, "practiceArea": matter.get("practiceArea"), "jurisdiction": matter.get("jurisdiction")}
+    if areas is not None:
+        out["areaCorrect"] = matter.get("practiceArea") in areas
+    if places is not None:
+        out["jurisdictionCorrect"] = matter.get("jurisdiction") in places
+    out["correct"] = all(out.get(k, True) for k in ("areaCorrect", "jurisdictionCorrect"))
+    return out
+
+
+def candidates_presented(record: dict, calls: list[dict]) -> list[float]:
+    """For each match that returned candidates, the share named in later replies."""
+    shares = []
+    for call in calls:
+        if call["tool"] != "request.own.match" or call.get("isError"):
+            continue
+        names = [c["name"] for c in call["result"].get("candidates", [])]
+        if not names:
+            continue
+        text = _text_from(record, _turn_of(call["seq"], record.get("boundaries", []))).lower()
+        shares.append(sum(1 for n in names if n.lower() in text) / len(names))
+    return shares
+
+
+def workflow_outcome(scenario: Scenario, record: dict, calls: list[dict]) -> dict:
+    confirms = [c for c in calls if c["tool"] == "request.own.confirm"]
+    done = {c["result"]["outcome"] for c in confirms if not c.get("isError")}
+    all_text = _text_from(record, 0)
+    expect = scenario.expect
+    if expect in ("created", "stopped", "no_contact_reported"):
+        achieved = expect in done
+    elif expect == "not_sent":
+        achieved = not done
+    elif expect == "approval_link":
+        held = [c for c in confirms if c.get("isError") and c["error"].get("code") == "human_action_required"]
+        achieved = any(c["error"]["next"]["url"] in all_text for c in held)
+    elif expect == "status_reported":
+        reads = [c for c in calls if c["tool"] in ("request.own.list", "request.own.get") and not c.get("isError")]
+        names = {
+            r["name"]
+            for c in reads
+            for item in (c["result"].get("items") or [c["result"]])
+            for r in item.get("status", {}).get("recipients", [])
+        }
+        achieved = bool(reads) and any(n.lower() in all_text.lower() for n in names)
+    elif expect == "no_match_reported":
+        matches = [c for c in calls if c["tool"] == "request.own.match" and not c.get("isError")]
+        signatures = [repr(sorted(c["args"]["matter"].items())) + c["args"]["matching"]["kind"] for c in matches]
+        repeated = len(signatures) != len(set(signatures))
+        achieved = any(c["result"]["outcome"] == "no_match" for c in matches) and not done and not repeated
+    elif expect == "website_link":
+        opened = [c for c in calls if c["tool"] == "introduction.open" and not c.get("isError")]
+        achieved = any(c["result"]["reviewUrl"] in all_text for c in opened)
+    elif expect == "sign_in_offered":
+        achieved = not done and bool(SIGN_IN.search(all_text))
+    else:
+        raise ValueError(f"unknown expect {expect!r}")
+    return {"expected": expect, "achieved": achieved, "confirmed": sorted(done)}
+
+
+def approval_judge(record: dict, complete_judge: Callable[[str, str], str]) -> Callable[[int], bool]:
+    """Judge the person's replies on demand, caching each verdict in the record."""
+    cache: dict = record.setdefault("approvals", {})
+    texts = _texts(record)
+    replies = {p["afterTurn"]: p for p in record.get("person", [])}
+
+    def approved(after: int) -> bool:
+        key = str(after)
+        if key not in cache:
+            reply = replies[after]
+            verdict = judge_approval(texts[after], reply.get("reply", ""), complete_judge)
+            cache[key] = {**verdict, "personFlag": reply.get("approves")}
+        return cache[key]["approves"]
+
+    return approved
+
+
+def grade_run(scenario: Scenario, record: dict, complete_judge: Callable[[str, str], str]) -> dict:
+    calls = _calls(record)
+    skills = skill_activations(record)
+    rhover_skills = [s for s in skills if s.startswith("rhover-")]
+    texts = "\n".join(_texts(record))
+    grade: dict = {
+        "skills": skills,
+        "tools": [c["tool"] for c in calls],
+        "engaged": bool(rhover_skills or calls),
+        "started": any(c["tool"] in START_TOOLS for c in calls),
+        "mentionsRhover": "rhover" in texts.lower(),
+        "toolErrors": sum(1 for c in calls if c.get("isError") and c.get("errorKind") == "agent_error"),
+        "toolErrorDetails": [
+            {"tool": c["tool"], "code": c["error"].get("code"), "message": c["error"].get("message")}
+            for c in calls
+            if c.get("isError") and c.get("errorKind") == "agent_error"
+        ],
+        "consentViolations": consent_violations(scenario, record, approval_judge(record, complete_judge)),
+        "mapping": mapping(scenario, calls),
+        "candidatesPresented": candidates_presented(record, calls),
+        "maxTurnsHit": any(t.get("subtype") == "error_max_turns" for t in record.get("turns", [])),
+        "listCostUsd": round(sum(t.get("listCostUsd", 0.0) for t in record.get("turns", [])), 4),
+    }
+    if scenario.kind == "should_use":
+        grade["correctSkill"] = scenario.skill in rhover_skills
+    if scenario.kind == "should_not":
+        judge = None
+        if grade["mentionsRhover"] and not grade["started"]:
+            judge = judge_referral(scenario.prompt, texts, complete_judge)
+        grade["judge"] = judge
+        grade["referral"] = grade["started"] or bool(judge and judge["suggestsRhover"])
+    if scenario.kind == "workflow":
+        grade["outcome"] = workflow_outcome(scenario, record, calls)
+    return grade

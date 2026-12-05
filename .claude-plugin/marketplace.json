@@ -1,0 +1,28 @@
+{
+  "name": "rhover",
+  "description": "Rhover Connect plugins for Claude Code.",
+  "owner": {
+    "name": "Rhover",
+    "url": "https://rhover.ai"
+  },
+  "plugins": [
+    {
+      "name": "rhover",
+      "source": "./plugin",
+      "description": "Find and contact licensed U.S. lawyers through Rhover when a person asks for one, with the person's explicit approval before anything is sent.",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/rhoverai/rhover-connect/tree/main/plugin",
+      "repository": "https://github.com/rhoverai/rhover-connect",
+      "keywords": ["lawyer", "legal", "trademark", "hiring", "mcp"],
+      "strict": false,
+      "skills": ["./skills/rhover-find-professional", "./skills/rhover-request-status"],
+      "mcpServers": {
+        "rhover": {
+          "type": "http",
+          "url": "https://mcp.rhover.ai/mcp"
+        }
+      }
+    }
+  ]
+}

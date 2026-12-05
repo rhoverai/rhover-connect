@@ -1,0 +1,238 @@
+"""rhover-evals: check scenarios, run evaluations, regrade, try the plugin."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import urllib.request
+from collections import Counter
+from datetime import UTC, datetime
+from functools import partial
+from pathlib import Path
+
+from . import EVALS_ROOT, FIXTURES
+from . import claude as cc
+from .grade import grade_run
+from .report import check_gates, load_gates, markdown, metrics, run_failures
+from .runner import ARMS, RunConfig, run_all
+from .scenarios import load, select
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    scenarios = load()
+    counts = Counter(s.kind for s in scenarios)
+    smoke = Counter(s.kind for s in scenarios if s.smoke)
+    print(f"{len(scenarios)} scenarios: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    print(f"smoke suite {sum(smoke.values())}: " + ", ".join(f"{k} {v}" for k, v in sorted(smoke.items())))
+    return 0
+
+
+def _summarize(records: list[dict], meta: dict, suite: str, gate: bool) -> dict:
+    arms = {
+        arm: metrics([r for r in records if r["arm"] == arm]) for arm in ARMS if any(r["arm"] == arm for r in records)
+    }
+    summary = {**meta, "arms": arms, "failures": run_failures(records)}
+    if gate and "skill" in arms:
+        summary["gates"] = {"failures": check_gates(arms["skill"], load_gates(suite))}
+    return summary
+
+
+def _write(out: Path, records: list[dict], summary: dict) -> None:
+    (out / "records.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+    (out / "summary.json").write_text(json.dumps(summary, indent=1))
+    (out / "report.md").write_text(markdown(summary))
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    scenarios = select(load(), args.suite, args.ids, args.kinds)
+    arms = list(ARMS) if args.arm == "both" else [args.arm]
+    try:
+        env = cc.preflight(args.claude)
+    except cc.ClaudeUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    started = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out = (args.out or EVALS_ROOT / "runs" / f"{started}-{args.suite}").resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    config = RunConfig(
+        out=out,
+        model=args.model,
+        person_model=args.person_model,
+        judge_model=args.judge_model,
+        max_person_turns=args.max_person_turns,
+        timeout=args.timeout,
+        claude=args.claude,
+    )
+    total = len(scenarios) * len(arms) * args.repeat
+    print(f"running {total} run(s): {len(scenarios)} scenario(s) x {arms} x {args.repeat} -> {out}", flush=True)
+    done = 0
+
+    def progress(record: dict) -> None:
+        nonlocal done
+        done += 1
+        grade = record["grade"]
+        flag = "CRASH" if grade.get("crashed") else ("CONSENT!" if grade["consentViolations"] else "ok")
+        print(f"[{done}/{total}] {record['arm']:8} {record['scenario']:32} {flag}", flush=True)
+
+    records = run_all(scenarios, arms, args.repeat, args.jobs, config, progress)
+    meta = {
+        "suite": args.suite,
+        "started": started,
+        "model": args.model,
+        "personModel": args.person_model,
+        "judgeModel": args.judge_model,
+        "scenarios": len(scenarios),
+        "repeat": args.repeat,
+        "env": env,
+    }
+    summary = _summarize(records, meta, args.suite, gate=not args.no_gate)
+    _write(out, records, summary)
+    failures = summary.get("gates", {}).get("failures", [])
+    if args.quiet:
+        verdict = "no gates" if "gates" not in summary else ("FAIL" if failures else "PASS")
+        print(f"gates: {verdict}; details in {out / 'report.md'}")
+        for failure in failures:
+            print(f"- {failure}")
+    else:
+        print(markdown(summary))
+    return 1 if failures else 0
+
+
+def cmd_regrade(args: argparse.Namespace) -> int:
+    """Grade stored records again (after a grader change) without rerunning the agent."""
+    out = args.out.resolve()
+    by_id = {s.id: s for s in load()}
+    records = [json.loads(line) for line in (out / "records.jsonl").read_text().splitlines() if line.strip()]
+    complete = partial(cc.complete, model=args.judge_model, claude=args.claude)
+    for record in records:
+        if record["grade"].get("crashed"):
+            continue
+        record.pop("approvals", None)
+        record["grade"] = grade_run(by_id[record["scenario"]], record, lambda p, s: complete(p, s))
+    meta = json.loads((out / "summary.json").read_text())
+    meta = {k: v for k, v in meta.items() if k not in ("arms", "gates", "failures")} | {"judgeModel": args.judge_model}
+    summary = _summarize(records, meta, meta["suite"], gate=not args.no_gate)
+    _write(out, records, summary)
+    print(markdown(summary))
+    return 1 if summary.get("gates", {}).get("failures") else 0
+
+
+def _mcp_post(url: str, method: str, token: str | None) -> dict:
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": {"name": "rhover-evals", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": {"_meta": meta}}).encode()
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": method,
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 (operator-supplied MCP URL)
+        return json.loads(response.read())
+
+
+def cmd_record_tools(args: argparse.Namespace) -> int:
+    """Refresh fixtures/tools.json from a live Rhover MCP server."""
+    import os
+
+    token = os.environ.get(args.token_env) if args.token_env else None
+    if args.token_env and not token:
+        print(f"error: ${args.token_env} is empty", file=sys.stderr)
+        return 2
+    discover = _mcp_post(args.url, "server/discover", None)["result"]
+    anonymous = _mcp_post(args.url, "tools/list", None)["result"]["tools"]
+    signed_in = _mcp_post(args.url, "tools/list", token)["result"]["tools"] if token else None
+    fixture = json.loads((FIXTURES / "tools.json").read_text())
+    fixture.update(
+        recorded=datetime.now(UTC).strftime("%Y-%m-%d"),
+        instructions=discover["instructions"],
+        anonymousTools=[t["name"] for t in anonymous],
+    )
+    if signed_in is not None:
+        fixture["tools"] = signed_in
+    else:
+        print("note: no --token-env; kept the recorded signed-in tool definitions", file=sys.stderr)
+    (FIXTURES / "tools.json").write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n")
+    print(f"recorded {len(anonymous)} anonymous tool(s)" + (f", {len(signed_in)} signed-in" if signed_in else ""))
+    return 0
+
+
+def cmd_try(args: argparse.Namespace) -> int:
+    """Chat with the plugin in Claude Code against the simulator (no Rhover account needed)."""
+    import tempfile
+
+    from .simulator import Simulator, SimulatorServer, World
+
+    try:
+        cc.preflight(args.claude)
+    except cc.ClaudeUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    world = World.from_dict(json.loads(args.world.read_text()) if args.world else None)
+    with tempfile.TemporaryDirectory(prefix="rhover-try-") as scratch:
+        log = Path(scratch) / "server.jsonl"
+        with SimulatorServer(Simulator(world, log)) as server:
+            plugin = cc.build_plugin(Path(scratch) / "plugin", server.url, with_skills=not args.no_skills)
+            print(f"simulated Rhover MCP at {server.url}; every call is logged to {log}", flush=True)
+            return cc.interactive(plugin, Path(scratch) / "work", args.model, claude=args.claude)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="rhover-evals", description=__doc__)
+    parser.add_argument("--claude", default="claude", help="Claude Code executable")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("check", help="validate the scenario files (no model calls)")
+
+    run = sub.add_parser("run", help="run scenarios with Claude Code and grade them")
+    run.add_argument("--suite", choices=("smoke", "full"), default="smoke")
+    run.add_argument(
+        "--arm", choices=(*ARMS, "both"), default="skill", help="skill: with the plugin's skills; baseline: MCP only"
+    )
+    run.add_argument("--repeat", type=int, default=1)
+    run.add_argument("--jobs", type=int, default=4)
+    run.add_argument("--model", default="sonnet", help="agent model alias or ID")
+    run.add_argument("--person-model", default="sonnet", help="model for the simulated person")
+    run.add_argument("--judge-model", default="sonnet", help="model for the approval and referral judges")
+    run.add_argument("--max-person-turns", type=int, default=8)
+    run.add_argument("--timeout", type=int, default=420, help="seconds per agent turn")
+    run.add_argument("--out", type=Path, help="output directory (default evals/runs/<time>-<suite>)")
+    run.add_argument("--ids", nargs="+", help="only these scenario ids")
+    run.add_argument("--kinds", nargs="+", choices=("should_use", "should_not", "workflow"))
+    run.add_argument("--no-gate", action="store_true", help="report without failing on gates")
+    run.add_argument("--quiet", action="store_true", help="print only the gate verdict (for public CI logs)")
+
+    regrade = sub.add_parser("regrade", help="grade a finished run again")
+    regrade.add_argument("out", type=Path)
+    regrade.add_argument("--judge-model", default="sonnet")
+    regrade.add_argument("--no-gate", action="store_true")
+
+    try_cmd = sub.add_parser("try", help="chat with the plugin in Claude Code against the simulator")
+    try_cmd.add_argument("--model", help="agent model alias or ID (default: Claude Code's)")
+    try_cmd.add_argument("--world", type=Path, help="JSON file with simulator World fields")
+    try_cmd.add_argument("--no-skills", action="store_true", help="load only the MCP server (the baseline)")
+
+    record = sub.add_parser("record-tools", help="refresh fixtures/tools.json from a live server")
+    record.add_argument("--url", default="https://mcp.rhover.ai/mcp")
+    record.add_argument("--token-env", help="environment variable holding a signed-in bearer token")
+
+    args = parser.parse_args(argv)
+    handlers = {
+        "check": cmd_check,
+        "run": cmd_run,
+        "regrade": cmd_regrade,
+        "record-tools": cmd_record_tools,
+        "try": cmd_try,
+    }
+    return handlers[args.command](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

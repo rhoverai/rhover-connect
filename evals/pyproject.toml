@@ -1,0 +1,17 @@
+[project]
+name = "rhover-evals"
+version = "0"
+description = "Scenario evaluations for the Rhover agent plugin."
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["jsonschema>=4.23"]
+
+[project.scripts]
+rhover-evals = "rhover_evals.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rhover_evals"]

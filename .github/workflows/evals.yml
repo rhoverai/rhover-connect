@@ -1,0 +1,63 @@
+name: Evals
+# Scenario evaluations with Claude Code: the full suite nightly and either
+# suite on manual dispatch. They spend a Claude subscription's allowance only
+# (never API billing), so they run on Rhover's self-hosted runner, where a
+# maintainer has signed Claude Code in. Nothing an outside contributor can do
+# starts this job: there is no pull_request trigger, a schedule runs only on
+# the default branch, and dispatch needs write access. It also runs only once
+# the owner has allowed this repository on that runner and set the repository
+# variable RHOVER_EVALS_RUNNER_READY to true; until then it is skipped and
+# shows as skipped. Results stay on the runner, under $HOME/rhover-evals/results
+# unless the repository variable RHOVER_EVALS_RESULTS_DIR names another
+# directory: the public log shows the gate verdict, not the metrics or
+# transcripts.
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Scenario suite
+        type: choice
+        options: [smoke, full]
+        default: smoke
+      arm:
+        description: skill (the plugin as shipped) or both (adds the no-skill baseline)
+        type: choice
+        options: [skill, both]
+        default: skill
+permissions:
+  contents: read
+concurrency:
+  group: evals-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  evals:
+    name: Evals (${{ github.event_name == 'schedule' && 'full' || inputs.suite || 'smoke' }})
+    if: github.repository == 'rhoverai/rhover-connect' && vars.RHOVER_EVALS_RUNNER_READY == 'true'
+    runs-on:
+      group: mac-ci-m6
+      labels: [self-hosted, macOS, ARM64, ci-light]
+    timeout-minutes: ${{ github.event_name == 'schedule' && 300 || 90 }}
+    env:
+      SUITE: ${{ github.event_name == 'schedule' && 'full' || inputs.suite || 'smoke' }}
+      ARM: ${{ github.event_name == 'schedule' && 'both' || inputs.arm || 'skill' }}
+      RESULTS_DIR: ${{ vars.RHOVER_EVALS_RESULTS_DIR }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install
+        run: uv sync --locked
+      - name: Check Claude Code is signed in with a subscription
+        run: uv run python -c "from rhover_evals.claude import preflight; print(preflight())"
+      - name: Run the ${{ env.SUITE }} suite
+        run: |
+          out="${RESULTS_DIR:-$HOME/rhover-evals/results}/$(date -u +%Y%m%dT%H%M%SZ)-$SUITE-${GITHUB_SHA:0:12}"
+          uv run rhover-evals run --suite "$SUITE" --arm "$ARM" --jobs 2 --quiet --out "$out"
+      - name: Clean checkout
+        if: always()
+        run: git -C "$GITHUB_WORKSPACE" clean -ffdx

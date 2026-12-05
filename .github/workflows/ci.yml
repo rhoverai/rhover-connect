@@ -1,0 +1,66 @@
+name: CI
+# Validation for every change: lint, the Agent Plugin against the canonical
+# Agent Plugins 1.0.0 schemas and the specification's rules, the Agent Skills
+# reference validator (skills-ref), the Claude Code marketplace entry, public
+# hygiene, the scenario set, the unit tests and the release check. Nightly it
+# also compares the vendored schemas with the published ones.
+#
+# It runs on standard GitHub-hosted runners, which are free for public
+# repositories, so pull requests (including from forks) never execute on
+# Rhover's own machines. The job holds no secrets and a read-only token.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 8 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Agent Skills reference validator, pinned to an agentskills/agentskills commit.
+  SKILLS_REF: git+https://github.com/agentskills/agentskills@f130f348f502d9804278a617f86929846896d2e9#subdirectory=skills-ref
+  # Claude Code, pinned, for its own marketplace validator (no sign-in needed).
+  CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.337"
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Validate the Agent Plugin
+        run: uv run rc-validate
+      - name: Validate the skills with skills-ref
+        run: |
+          for skill in plugin/skills/*/; do
+            uvx --from "$SKILLS_REF" skills-ref validate "$skill"
+          done
+      - name: Validate the Claude Code marketplace
+        env:
+          CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude
+        run: npx --yes "$CLAUDE_CODE" plugin validate .
+      - name: Check the scenario set
+        run: uv run rhover-evals check
+      - name: Unit tests
+        run: uv run pytest
+      - name: Release check
+        run: uv run rc-release check
+      - name: Compare vendored schemas with agent-plugins.org
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: uv run rc-validate --check-upstream
