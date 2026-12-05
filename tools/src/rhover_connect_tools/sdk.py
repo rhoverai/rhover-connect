@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -80,8 +81,10 @@ def cmd_sync(repo: Path, args: argparse.Namespace) -> int:
     print(json.dumps(result.as_dict(), indent=2))
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
+        delimiter = f"EOF_{secrets.token_hex(16)}"
         with open(output, "a") as fh:
             fh.write(f"changed={'true' if result.changed else 'false'}\nsha256={result.sha256}\n")
+            fh.write(f"written<<{delimiter}\n" + "".join(f"{path}\n" for path in result.written) + f"{delimiter}\n")
     return 1 if (args.check and result.changed) else 0
 
 

@@ -115,9 +115,11 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           SHA256: ${{ steps.sync.outputs.sha256 }}
+          WRITTEN: ${{ steps.sync.outputs.written }}
         run: |
           git switch -C "$BRANCH"
-          git add openapi packages/sdk-js/src/generated python/src/rhover/_generated
+          mapfile -t written <<< "$WRITTEN"
+          git add -- "${written[@]}"
           git commit -m "Sync the partner OpenAPI document ($SHA256)" \
             -m "Vendored from $SOURCE_URL by the OpenAPI sync workflow."
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"

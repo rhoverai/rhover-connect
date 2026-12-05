@@ -1,6 +1,7 @@
 import copy
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,49 @@ def test_a_new_document_is_vendored_recorded_and_generated(repo):
     assert codegen.stale(repo, openapi.load(repo)) == []
 
 
+def github_outputs(path: Path) -> dict[str, str]:
+    """Parse a GITHUB_OUTPUT file: name=value lines and name<<DELIMITER multiline values."""
+    values: dict[str, str] = {}
+    lines = iter(path.read_text().splitlines())
+    for line in lines:
+        if "<<" in line:
+            name, delimiter = line.split("<<", 1)
+            values[name] = "\n".join(iter(lambda: next(lines), delimiter))
+        else:
+            name, value = line.split("=", 1)
+            values[name] = value
+    return values
+
+
+def test_a_contract_version_change_reports_the_package_metadata_as_written(repo, tmp_path, monkeypatch):
+    def edit(doc):
+        doc["components"]["parameters"]["ContractVersion1"]["schema"]["const"] = "2"
+
+    path = upstream(repo, edit)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.test"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "--", "openapi", "packages", "python"], check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], check=True)
+    output = tmp_path / "github_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert sdk.main(["--repo", str(repo), "sync", "--file", str(path), "--commit", COMMIT]) == 0
+    outputs = github_outputs(output)
+    assert outputs["changed"] == "true"
+    written = outputs["written"].split("\n")
+    assert {"packages/sdk-js/package.json", "python/pyproject.toml"} <= set(written)
+    assert json.loads((repo / "packages/sdk-js/package.json").read_text())["rhover"] == {"contractVersion": "2"}
+    assert '[tool.rhover]\ncontract-version = "2"' in (repo / "python/pyproject.toml").read_text()
+    assert codegen.stale(repo, openapi.load(repo)) == []
+    subprocess.run([*git, "add", "--", *written], check=True)
+    unstaged = subprocess.run(
+        [*git, "status", "--porcelain", "--", "openapi", "packages", "python"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+    assert [line for line in unstaged if line[1] != " "] == []
+
+
 def test_overlay_paths_now_upstream_are_retired(repo):
     overlay = json.loads((repo / "openapi/overlays/app-routes.json").read_text())
 
@@ -62,6 +106,7 @@ def test_overlay_paths_now_upstream_are_retired(repo):
 
     result = sync.sync(repo, upstream(repo, edit).read_bytes(), {"kind": "test"})
     assert result.retired == ["openapi/overlays/app-routes.json: /v1/app/operations/app.get"]
+    assert "openapi/overlays/app-routes.json" in result.written
     left = json.loads((repo / "openapi/overlays/app-routes.json").read_text())
     assert "/v1/app/operations/app.get" not in left["paths"]
     api = openapi.load(repo)
@@ -72,8 +117,9 @@ def test_overlay_paths_now_upstream_are_retired(repo):
         edit(doc)
         doc["paths"].update(overlay["paths"])
 
-    sync.sync(repo, upstream(repo, all_paths).read_bytes(), {"kind": "test"})
+    result = sync.sync(repo, upstream(repo, all_paths).read_bytes(), {"kind": "test"})
     assert not (repo / "openapi/overlays/app-routes.json").exists()
+    assert "openapi/overlays/app-routes.json" in result.written
 
 
 @pytest.mark.parametrize(

@@ -5,7 +5,8 @@ records where it came from and its SHA-256. A sync reads the upstream
 document (Rhover's published URL, or a file from a checkout of Rhover's API
 repository with its commit), and when it differs from the vendored copy
 writes it, records the new source, retires overlay paths the document now
-describes and regenerates the SDK surface. It never touches anything else.
+describes and regenerates the SDK surface. It never touches anything else,
+and ``Result.written`` lists every file it changed or deleted.
 """
 
 from __future__ import annotations
@@ -64,23 +65,29 @@ def check_document(data: bytes) -> dict:
     return document
 
 
-def retire_overlays(repo: Path, document: dict) -> list[str]:
-    """Remove overlay paths the upstream document now describes; delete emptied overlays."""
+def retire_overlays(repo: Path, document: dict) -> tuple[list[str], list[str]]:
+    """Remove overlay paths the upstream document now describes; delete emptied overlays.
+
+    Returns the retired ``overlay: path`` entries and the overlay files changed or deleted.
+    """
     retired = []
+    touched = []
     for path in sorted((repo / "openapi" / "overlays").glob("*.json")):
         overlay = json.loads(path.read_text())
         paths = overlay.get("paths", {})
         dropped = [p for p in paths if p in document.get("paths", {})]
         if not dropped:
             continue
-        retired += [f"{path.relative_to(repo).as_posix()}: {p}" for p in dropped]
+        rel = path.relative_to(repo).as_posix()
+        retired += [f"{rel}: {p}" for p in dropped]
+        touched.append(rel)
         for p in dropped:
             del paths[p]
         if paths:
             path.write_text(json.dumps(overlay, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
         else:
             path.unlink()
-    return retired
+    return retired, touched
 
 
 def sync(repo: Path, data: bytes, source: dict, *, write: bool = True) -> Result:
@@ -103,6 +110,6 @@ def sync(repo: Path, data: bytes, source: dict, *, write: bool = True) -> Result
         }
     )
     (repo / SOURCE).write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n")
-    retired = retire_overlays(repo, document)
-    written = [p.as_posix() for p in codegen.write(repo, openapi.load(repo))]
-    return Result(True, sha, source, retired, [DOCUMENT.as_posix(), SOURCE.as_posix(), *written])
+    retired, overlays = retire_overlays(repo, document)
+    generated = [p.as_posix() for p in codegen.write(repo, openapi.load(repo))]
+    return Result(True, sha, source, retired, [DOCUMENT.as_posix(), SOURCE.as_posix(), *overlays, *generated])
