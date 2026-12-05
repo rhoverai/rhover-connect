@@ -304,10 +304,11 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
   return { "rhover-button": RhoverButton, "rhover-help-picker": RhoverHelpPicker, "rhover-suggest": RhoverSuggest };
 }
 
-/** Navigate `target` to `url` through a link of its own document marked `noreferrer`. */
+/** Navigate `target` itself to `url` through a link of its own document marked `noreferrer`. */
 function go(target: Window, url: string): void {
   const link = target.document.createElement("a");
   link.href = url;
+  link.target = "_self";
   link.rel = "noreferrer";
   link.click();
 }

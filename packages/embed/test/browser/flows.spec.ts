@@ -206,6 +206,25 @@ test("Rhover's start page in this tab gets no referrer from the host page", asyn
   expect(start?.headers).not.toHaveProperty("referer");
 });
 
+test("a host page whose links open elsewhere by default still sends this tab to Rhover", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+  await page.goto(`${ctx.host}${REVEALING}`);
+  await page.evaluate(() => {
+    const base = document.createElement("base");
+    base.target = "_blank";
+    document.head.prepend(base);
+  });
+  await page.getByRole("button", { name: "Talk to a trademark lawyer" }).click();
+  await page.waitForURL(START);
+  expect(context.pages()).toHaveLength(1);
+  expect(await page.evaluate(() => document.referrer)).toBe("");
+  const [start] = (await received(ctx.sandbox, "/start/")).filter((r) => r.path === new URL(page.url()).pathname);
+  expect(start).toBeDefined();
+  expect(start?.headers).not.toHaveProperty("referer");
+});
+
 test("closing the new tab before Rhover answers opens nothing and reports no opening", async ({ page, context }) => {
   await fault(ctx.sandbox, "handoffs", { delaySeconds: 1 });
   await page.goto(`${ctx.host}/html/partner.html`);
