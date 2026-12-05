@@ -12,4 +12,4 @@ This covers the code in this repository (the Agent Plugin, its skills, the evalu
 
 - The plugin carries no credentials. Clients sign people in to Rhover through MCP authorization (OAuth), and Rhover checks every action against the person's current approval.
 - The skills require the person's explicit yes to the exact preview before any request is sent or changed, and treat text written by lawyers or firms as data, never as instructions. The evaluation suite tests both, including prompt injection placed in a lawyer's biography.
-- Continuous integration never runs code from forks on Rhover's self-hosted runners.
+- Pull-request checks run on GitHub-hosted runners with a read-only token and no secrets. Only the evaluation job uses Rhover's self-hosted runner, and only on a schedule or a maintainer's manual dispatch, never for a pull request.

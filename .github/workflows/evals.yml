@@ -1,14 +1,15 @@
 name: Evals
-# Scenario evaluations with Claude Code: the 20-scenario smoke suite for each
-# change to the plugin or the harness, the full suite nightly. They spend the
-# runner's Claude subscription allowance only (never API billing) and run only
-# once a maintainer has signed Claude Code in on the runner and set the
-# repository variable RHOVER_EVALS_RUNNER_READY to true; until then the job is
-# skipped and shows as skipped. Results stay on the runner: the public log
-# shows the gate verdict, not the metrics or transcripts.
+# Scenario evaluations with Claude Code: the full suite nightly and either
+# suite on manual dispatch. They spend a Claude subscription's allowance only
+# (never API billing), so they run on Rhover's self-hosted runner, where a
+# maintainer has signed Claude Code in. Nothing an outside contributor can do
+# starts this job: there is no pull_request trigger, a schedule runs only on
+# the default branch, and dispatch needs write access. It also runs only once
+# the owner has allowed this repository on that runner and set the repository
+# variable RHOVER_EVALS_RUNNER_READY to true; until then it is skipped and
+# shows as skipped. Results stay on the runner: the public log shows the gate
+# verdict, not the metrics or transcripts.
 on:
-  pull_request:
-    paths: ["plugin/**", "evals/**", ".claude-plugin/**"]
   schedule:
     - cron: "17 9 * * *"
   workflow_dispatch:
@@ -31,9 +32,7 @@ concurrency:
 jobs:
   evals:
     name: Evals (${{ github.event_name == 'schedule' && 'full' || inputs.suite || 'smoke' }})
-    if: >-
-      vars.RHOVER_EVALS_RUNNER_READY == 'true' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.repository == 'rhoverai/rhover-connect' && vars.RHOVER_EVALS_RUNNER_READY == 'true'
     runs-on:
       group: mac-ci-m6
       labels: [self-hosted, macOS, ARM64, ci-light]

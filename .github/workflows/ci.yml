@@ -4,6 +4,10 @@ name: CI
 # reference validator (skills-ref), the Claude Code marketplace entry, public
 # hygiene, the scenario set, the unit tests and the release check. Nightly it
 # also compares the vendored schemas with the published ones.
+#
+# It runs on standard GitHub-hosted runners, which are free for public
+# repositories, so pull requests (including from forks) never execute on
+# Rhover's own machines. The job holds no secrets and a read-only token.
 on:
   pull_request:
   push:
@@ -19,16 +23,12 @@ concurrency:
 env:
   # Agent Skills reference validator, pinned to an agentskills/agentskills commit.
   SKILLS_REF: git+https://github.com/agentskills/agentskills@f130f348f502d9804278a617f86929846896d2e9#subdirectory=skills-ref
+  # Claude Code, pinned, for its own marketplace validator (no sign-in needed).
+  CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.337"
 jobs:
   validate:
     name: Validate
-    # The self-hosted runners execute this repository's code on Rhover's own
-    # machines, so pull requests from forks never run here: a maintainer
-    # pushes a reviewed fork branch into this repository first.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on:
-      group: mac-ci-m6
-      labels: [self-hosted, macOS, ARM64, ci-light]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,12 +52,9 @@ jobs:
             uvx --from "$SKILLS_REF" skills-ref validate "$skill"
           done
       - name: Validate the Claude Code marketplace
-        run: |
-          if command -v claude >/dev/null; then
-            claude plugin validate .
-          else
-            echo "::warning::Claude Code is not installed on this runner; the Claude Code marketplace check did not run."
-          fi
+        env:
+          CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude
+        run: npx --yes "$CLAUDE_CODE" plugin validate .
       - name: Check the scenario set
         run: uv run rhover-evals check
       - name: Unit tests
@@ -67,6 +64,3 @@ jobs:
       - name: Compare vendored schemas with agent-plugins.org
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: uv run rc-validate --check-upstream
-      - name: Clean checkout
-        if: always()
-        run: git -C "$GITHUB_WORKSPACE" clean -ffdx

@@ -16,9 +16,9 @@ jobs:
   tag:
     name: Tag
     if: github.repository == 'rhoverai/rhover-connect'
-    runs-on:
-      group: mac-ci-m6
-      labels: [self-hosted, macOS, ARM64, ci-light]
+    # Standard GitHub-hosted runner (free for public repositories). Only a
+    # push to main, which needs write access, starts this job.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
@@ -36,6 +36,3 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: uv run rc-release tag --push
-      - name: Clean checkout
-        if: always()
-        run: git -C "$GITHUB_WORKSPACE" clean -ffdx

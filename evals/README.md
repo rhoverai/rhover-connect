@@ -42,7 +42,7 @@ uv run rhover-evals regrade evals/runs/<run>            # grade stored transcrip
 uv run rhover-evals try                                 # chat with the plugin yourself
 ```
 
-Defaults: the agent is `sonnet`; the simulated person and the judges are `sonnet`; four sessions run at a time. `--model`, `--person-model`, `--judge-model`, `--jobs` and `--repeat` change them. The per-change smoke suite and the nightly full suite follow Rhover's spending rule for evaluations: a small set per change, the full set nightly.
+Defaults: the agent is `sonnet`; the simulated person and the judges are `sonnet`; four sessions run at a time. `--model`, `--person-model`, `--judge-model`, `--jobs` and `--repeat` change them. Rhover's spending rule for evaluations is a small set per change and the full set nightly: run the smoke suite for each change to `plugin/` or `evals/` (locally, or by dispatching the `Evals` workflow), and the `Evals` workflow runs the full suite nightly. Evaluations never run on pull requests, because they need a signed-in Claude subscription on Rhover's own runner.
 
 Each run writes `records.jsonl` (every transcript, tool call, simulated reply and judge verdict), `summary.json` and `report.md` under `evals/runs/` (ignored by git). The list prices in the report are what the same usage would cost on the API; subscription runs are not billed per call.
 

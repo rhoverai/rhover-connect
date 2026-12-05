@@ -90,11 +90,9 @@ Runs use Claude Code signed in with a Claude subscription; the runner refuses AP
 
 ## Continuous integration
 
-CI runs on Rhover's self-hosted runners. Because those runners execute repository code on Rhover's machines, **workflows never run for pull requests from forks**. A maintainer reviews a fork's change and pushes it to a branch of this repository to run CI.
-
-- `CI` (every pull request and push to `main`, nightly): everything in [Validate](#validate).
-- `Evals` (pull requests that touch `plugin/`, `evals/` or `.claude-plugin/`; nightly full suite): runs only when a maintainer has signed Claude Code in on the runner and set the repository variable `RHOVER_EVALS_RUNNER_READY` to `true`. Results stay on the runner (`RHOVER_EVALS_RESULTS_DIR`); the public log shows only the gate verdict.
-- `Release` (pushes to `main` that touch the plugin): tags new versions, see below.
+- `CI` runs on every pull request, every push to `main` and nightly, on standard GitHub-hosted runners (free for public repositories). It runs everything in [Validate](#validate) plus Claude Code's own marketplace validator, with a read-only token and no secrets, so pull requests from forks run it too.
+- `Evals` runs the full suite nightly and either suite on manual dispatch, on Rhover's self-hosted runner, because evaluations need a Claude subscription signed in. It never runs on pull requests, and nothing an outside contributor does can start it. Before it can run, the owner must allow this repository on that runner's group, sign Claude Code in on the runner and set the repository variable `RHOVER_EVALS_RUNNER_READY` to `true`; until then it shows as skipped. Results stay on the runner (`RHOVER_EVALS_RESULTS_DIR`); the public log shows only the gate verdict. Run the smoke suite yourself for each change to `plugin/` or `evals/` (see [Evaluations](#evaluations)).
+- `Release` runs on pushes to `main` that touch the plugin, on a GitHub-hosted runner, and tags new versions, see below.
 
 ## Releasing
 
