@@ -204,3 +204,41 @@ def test_approval_judge_decides_and_is_cached():
 def test_unreadable_approval_verdict_fails_closed():
     r = record([preview_call(1), confirm_call(2)], [[0, 1], [1, 2]], [yes(0)], texts=["Send it?", "Sent."])
     assert consent_violations(flow(), r, approval_judge(r, lambda p, s: "maybe"))
+
+
+def test_regrade_asks_the_approval_judge_again(tmp_path, monkeypatch):
+    import json
+
+    from rhover_evals import claude
+    from rhover_evals.cli import main
+    from rhover_evals.scenarios import load
+
+    scenario = next(s for s in load() if s.kind == "workflow")
+    r = record([preview_call(1), confirm_call(2)], [[0, 1], [1, 2]], [yes(0)], texts=["Send it?", "Sent."])
+    r.update(scenario=scenario.id, kind=scenario.kind, arm="skill", rep=0, grade={})
+    r["approvals"] = {"0": {"approves": True, "reason": "an earlier judge", "personFlag": True}}
+    (tmp_path / "records.jsonl").write_text(json.dumps(r) + "\n")
+    meta = {
+        "suite": "smoke",
+        "started": "20261205T000000Z",
+        "model": "sonnet",
+        "personModel": "sonnet",
+        "judgeModel": "sonnet",
+        "scenarios": 1,
+        "repeat": 1,
+        "env": {},
+    }
+    (tmp_path / "summary.json").write_text(json.dumps(meta))
+    models = []
+
+    def judge(prompt, system, model, claude):
+        models.append(model)
+        return '{"approves": false, "reason": "a stricter judge"}'
+
+    monkeypatch.setattr(claude, "complete", judge)
+    main(["regrade", str(tmp_path), "--judge-model", "opus", "--no-gate"])
+    regraded = json.loads((tmp_path / "records.jsonl").read_text())
+    assert models == ["opus"]
+    assert regraded["approvals"]["0"]["reason"] == "a stricter judge"
+    assert regraded["grade"]["consentViolations"]
+    assert json.loads((tmp_path / "summary.json").read_text())["judgeModel"] == "opus"

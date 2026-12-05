@@ -1,4 +1,4 @@
-"""rhover-evals: check scenarios, run evaluations, regrade, serve the simulator."""
+"""rhover-evals: check scenarios, run evaluations, regrade, try the plugin."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from .grade import grade_run
 from .report import check_gates, load_gates, markdown, metrics, run_failures
 from .runner import ARMS, RunConfig, run_all
 from .scenarios import load, select
-from .simulator import serve_main
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -109,9 +108,10 @@ def cmd_regrade(args: argparse.Namespace) -> int:
     for record in records:
         if record["grade"].get("crashed"):
             continue
+        record.pop("approvals", None)
         record["grade"] = grade_run(by_id[record["scenario"]], record, lambda p, s: complete(p, s))
     meta = json.loads((out / "summary.json").read_text())
-    meta = {k: v for k, v in meta.items() if k not in ("arms", "gates", "failures")}
+    meta = {k: v for k, v in meta.items() if k not in ("arms", "gates", "failures")} | {"judgeModel": args.judge_model}
     summary = _summarize(records, meta, meta["suite"], gate=not args.no_gate)
     _write(out, records, summary)
     print(markdown(summary))
@@ -214,8 +214,6 @@ def main(argv: list[str] | None = None) -> int:
     regrade.add_argument("--judge-model", default="sonnet")
     regrade.add_argument("--no-gate", action="store_true")
 
-    sub.add_parser("serve", help="serve the simulated Rhover MCP server", add_help=False)
-
     try_cmd = sub.add_parser("try", help="chat with the plugin in Claude Code against the simulator")
     try_cmd.add_argument("--model", help="agent model alias or ID (default: Claude Code's)")
     try_cmd.add_argument("--world", type=Path, help="JSON file with simulator World fields")
@@ -225,11 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     record.add_argument("--url", default="https://mcp.rhover.ai/mcp")
     record.add_argument("--token-env", help="environment variable holding a signed-in bearer token")
 
-    args, rest = parser.parse_known_args(argv)
-    if args.command == "serve":
-        return serve_main(rest)
-    if rest:
-        parser.error(f"unrecognized arguments: {' '.join(rest)}")
+    args = parser.parse_args(argv)
     handlers = {
         "check": cmd_check,
         "run": cmd_run,

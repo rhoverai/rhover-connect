@@ -1,21 +1,12 @@
 import json
 from collections import Counter
 
-from rhover_connect_tools.validate import parse_skill
-from rhover_evals import FIXTURES, REPO_ROOT
+from rhover_evals import FIXTURES
 from rhover_evals.scenarios import load, select
 
 CATALOG = json.loads((FIXTURES / "catalog.json").read_text())
 AREAS = {s["id"] for s in CATALOG["specialties"] if s["active"]}
 PLACES = {j["id"] for j in CATALOG["jurisdictions"]}
-
-# How each active practice area is named in the find-professional skill's
-# description. When Rhover adds a practice area and the catalog fixture is
-# recorded again, this test fails until the description covers it.
-COVERAGE = {
-    "trademark_registration": "registering a trademark",
-    "trademark_disputes": "trademark dispute",
-}
 
 
 def test_plan_sizes():
@@ -42,9 +33,6 @@ def test_both_skills_have_should_use_scenarios():
     assert {s.skill for s in load() if s.kind == "should_use"} == {"rhover-find-professional", "rhover-request-status"}
 
 
-def test_skill_description_covers_every_active_practice_area():
-    front, _, _ = parse_skill(REPO_ROOT / "plugin" / "skills" / "rhover-find-professional" / "SKILL.md")
-    description = front["description"].lower()
-    assert set(COVERAGE) == AREAS
-    for area, phrase in COVERAGE.items():
-        assert phrase in description, area
+def test_every_active_practice_area_has_a_should_use_scenario():
+    covered = set().union(*(s.area_labels() or set() for s in load() if s.kind == "should_use"))
+    assert covered >= AREAS, AREAS - covered

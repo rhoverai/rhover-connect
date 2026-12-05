@@ -1010,23 +1010,3 @@ class SimulatorServer:
     def __exit__(self, *exc: object) -> None:
         self.httpd.shutdown()
         self.httpd.server_close()
-
-
-def serve_main(argv: list[str] | None = None) -> int:
-    """Run the simulator in the foreground, for manual testing."""
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Serve the simulated Rhover MCP server on loopback.")
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--world", type=Path, help="JSON file with World fields")
-    parser.add_argument("--log", type=Path)
-    args = parser.parse_args(argv)
-    world = World.from_dict(json.loads(args.world.read_text()) if args.world else None)
-    with SimulatorServer(Simulator(world, args.log), port=args.port) as server:
-        print(f"simulated Rhover MCP at {server.url}", flush=True)
-        try:
-            while True:
-                time.sleep(3600)
-        except KeyboardInterrupt:
-            pass
-    return 0
