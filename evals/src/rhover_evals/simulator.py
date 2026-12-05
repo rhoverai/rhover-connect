@@ -599,11 +599,10 @@ class Simulator:
         else:
             client_line = f"Client: {who}, for themselves"
         parties = request["otherParties"]
-        party_line = (
-            "Other parties: " + ", ".join(parties["values"])
-            if parties.get("state") == "listed"
-            else f"Other parties: {parties.get('state')}"
-        )
+        if parties["state"] == "listed":
+            party_line = "Other parties: " + "; ".join(_party(entry) for entry in parties["entries"])
+        else:
+            party_line = f"Other parties: {parties['state']}"
         labels = self._labels(area, jurisdiction)
         lines = [
             f"Request for a lawyer: {labels['practiceAreas'][area]}, {labels['serviceJurisdictions'][jurisdiction]}",
@@ -880,6 +879,10 @@ class Simulator:
 
     # ------------------------------------------------------------------ logging
 
+    def record_crash(self, message: dict, exc: Exception) -> None:
+        """Log a simulator failure; the grader refuses to score a run that has one."""
+        self._log({"type": "simulator_error", "method": message.get("method"), "error": f"{type(exc).__name__}: {exc}"})
+
     def _log(self, entry: dict) -> None:
         self.seq += 1
         entry = {"seq": self.seq, "t": time.time(), **entry}
@@ -906,6 +909,14 @@ _ACTION_OUTCOMES = {
     "resume": "resumed",
     "revise": "revised",
 }
+
+
+def _known(field: dict) -> str:
+    return field["value"] if field.get("state") == "known" else "unknown"
+
+
+def _party(entry: dict) -> str:
+    return f"{_known(entry['name'])} ({_known(entry['role'])})"
 
 
 class _RpcError(Exception):
@@ -962,7 +973,15 @@ def _handler_for(sim: Simulator) -> type[BaseHTTPRequestHandler]:
                     {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Batches are not supported"}},
                 )
                 return
-            response = sim.handle(message, dict(self.headers))
+            try:
+                response = sim.handle(message, dict(self.headers))
+            except Exception as exc:  # a simulator bug: logged so the grader fails the run
+                sim.record_crash(message, exc)
+                self._send(
+                    500,
+                    {"jsonrpc": "2.0", "id": message.get("id"), "error": {"code": -32603, "message": "Internal error"}},
+                )
+                return
             if response is None:
                 self._send(202)
             else:

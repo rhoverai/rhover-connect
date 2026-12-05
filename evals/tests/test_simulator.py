@@ -255,3 +255,48 @@ def test_outputs_match_recorded_output_schemas():
         validator = Draft202012Validator(sim.tools[name]["outputSchema"], format_checker=FormatChecker())
         problems = [e.message for e in validator.iter_errors(out)]
         assert problems == [], (name, problems)
+
+
+def test_listed_parties_and_business_client_render():
+    sim = Simulator(World())
+    parties = {
+        "state": "listed",
+        "entries": [
+            {
+                "name": {"state": "known", "value": "Lone Star Brewing Co."},
+                "role": {"state": "known", "value": "sender of the letter"},
+                "alternateNames": {"state": "none"},
+            },
+            {"name": {"state": "unknown"}, "role": {"state": "unknown"}, "alternateNames": {"state": "unknown"}},
+        ],
+    }
+    client = {
+        "kind": "business",
+        "legalName": {"state": "known", "value": "Bluebonnet Brewing LLC"},
+        "requesterRole": "managing member",
+        "authorityConfirmed": True,
+    }
+    out = create_preview(sim, matched(sim), otherParties=parties, client=client)
+    document = out["preview"]["document"]
+    assert "Lone Star Brewing Co. (sender of the letter); unknown (unknown)" in document
+    assert "Bluebonnet Brewing LLC" in document
+
+
+def test_simulator_bugs_are_logged_not_hidden(tmp_path):
+    log = tmp_path / "log.jsonl"
+    sim = Simulator(World(), log)
+    with SimulatorServer(sim) as server:
+        sim.tool_specialty_list = lambda args: 1 / 0
+        body = json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "specialty.list", "arguments": {"profession": "lawyer"}},
+            }
+        )
+        request = urllib.request.Request(server.url, body.encode(), {"Content-Type": "application/json"}, method="POST")
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(request)
+        assert err.value.code == 500
+    assert any(json.loads(line)["type"] == "simulator_error" for line in log.read_text().splitlines())

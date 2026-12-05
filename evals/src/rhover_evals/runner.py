@@ -90,6 +90,9 @@ def run_scenario(scenario: Scenario, arm: str, rep: int, config: RunConfig) -> d
                 message = reply.reply
         record["server"] = _read_log(log_path)
         record["durationS"] = round(time.time() - started, 1)
+        crashes = [e for e in record["server"] if e.get("type") == "simulator_error"]
+        if crashes:
+            raise RuntimeError(f"simulator error, run not scored: {crashes[0]['error']}")
         record["grade"] = grade_run(scenario, record, complete_judge)
     except Exception as exc:  # recorded, never hidden: a crashed run fails its metrics
         record["error"] = f"{type(exc).__name__}: {exc}"
