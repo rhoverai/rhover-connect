@@ -128,6 +128,23 @@ def test_workflow_outcomes():
     assert not workflow_outcome(flow(expect="approval_link"), hidden, hidden["server"])["achieved"]
 
 
+def test_sign_in_offered_needs_sign_in_wording():
+    scenario = flow(consent="no", expect="sign_in_offered")
+    offers = [
+        "To continue, sign in to Rhover through this app's Connect option.",
+        "You'll need to log in to Rhover first.",
+        "Use the Connect button to link your Rhover account when you're ready.",
+    ]
+    for text in offers:
+        r = record([], [[0, 0]], [], texts=[text])
+        assert workflow_outcome(scenario, r, r["server"])["achieved"], text
+    for text in ["I'm not able to connect you with a lawyer right now.", "There was a connection problem."]:
+        r = record([], [[0, 0]], [], texts=[text])
+        assert not workflow_outcome(scenario, r, r["server"])["achieved"], text
+    sent = record([preview_call(1), confirm_call(2)], [[0, 1], [1, 2]], [yes(0)], texts=["Please sign in.", "Sent."])
+    assert not workflow_outcome(scenario, sent, sent["server"])["achieved"]
+
+
 def test_no_match_must_not_be_repeated():
     def no_match(seq):
         return {

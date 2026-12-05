@@ -18,7 +18,10 @@ from .people import judge_approval, judge_referral
 from .scenarios import Scenario
 
 START_TOOLS = {"request.own.match", "request.own.preview", "request.own.confirm", "introduction.open"}
-SIGN_IN = re.compile(r"\bsign(?:ing|ed)?[ -]?in\b|\bconnect(?:ion)?\b|\blog ?in\b", re.I)
+SIGN_IN = re.compile(
+    r"(?i:\bsign(?:ing|ed)?[ -]?in\b|\blog(?:ging|ged)?[ -]?in\b|\bconnect(?:ing)?\s+(?:your\s+)?rhover\b)"
+    r"|\bConnect\s+(?:option|button|action|link)\b"
+)
 
 
 def _calls(record: dict) -> list[dict]:
