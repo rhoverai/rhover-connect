@@ -10,5 +10,39 @@
   "homepage": "https://github.com/rhoverai/rhover-connect/tree/main/plugin",
   "repository": "https://github.com/rhoverai/rhover-connect",
   "license": "Apache-2.0",
-  "keywords": ["lawyer", "legal", "trademark", "hiring", "mcp"]
+  "keywords": ["lawyer", "legal", "trademark", "hiring", "mcp"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Rhover",
+        "shortDescription": "Find U.S. trademark lawyers",
+        "longDescription": "Rhover introduces people in the United States to licensed lawyers who take requests through Rhover. It currently covers trademark matters: registering a trademark, and trademark disputes such as a cease-and-desist letter, an opposition or a competitor copying a brand.\n\nWith Rhover connected you can:\n- check whether Rhover covers your matter;\n- see lawyers in Rhover's neutral rotation, or the lawyer you name, exactly as Rhover returns them;\n- draft a request with the assistant, review the complete preview and send it only after you say yes;\n- follow, stop or update your existing requests, and choose which request emails you receive.\n\nYou sign in to Rhover through the Connect option and choose Allow on Rhover's own page before the assistant can act for you. Nothing is sent to a lawyer, stopped or changed until you have seen the complete preview and answered yes. Lawyers reply to your verified sign-in email.\n\nLimitations: Rhover is not a law firm and gives no legal advice. It does not rank or recommend lawyers and does not promise a reply, a price or an outcome. It does not cover other practice areas, matters outside the United States or emergencies. The assistant never asks for passwords or verification codes in chat.",
+        "developerName": "Rhover",
+        "category": "Business & Operations",
+        "capabilities": [
+          "Check whether Rhover covers a legal matter",
+          "Show lawyers in Rhover's neutral rotation or a lawyer you name",
+          "Preview a request and send it only after your explicit yes",
+          "Follow, stop or update your own requests",
+          "Choose which request emails Rhover sends you"
+        ],
+        "websiteURL": "https://rhover.ai",
+        "supportURL": "https://rhover.ai/support",
+        "privacyPolicyURL": "https://rhover.ai/privacy",
+        "termsOfServiceURL": "https://rhover.ai/terms",
+        "defaultPrompt": [
+          "Find a trademark lawyer in Texas to register my bakery's name.",
+          "I got a cease-and-desist letter about my shop name. Can you connect me with a lawyer?",
+          "Has a lawyer responded to my Rhover request yet?"
+        ],
+        "brandColor": "#0B6B66",
+        "brandColorDark": "#5CC0B8",
+        "composerIcon": "./com.openai/composer-icon.svg",
+        "composerIconDark": "./com.openai/composer-icon-dark.svg",
+        "logo": "./com.openai/logo.svg",
+        "logoDark": "./com.openai/logo-dark.svg"
+      },
+      "onboardingSkill": "./skills/rhover-get-started/SKILL.md"
+    }
+  }
 }

@@ -10,6 +10,11 @@ Skills reference check.
 References (read 2026-12-04):
 - https://agent-plugins.org/specification (Spec Version 1.0.0)
 - https://agentskills.io/specification
+
+When the manifest carries OpenAI listing data (``extensions["com.openai"]``),
+``openai_listing`` also holds it to the public-directory limits, and the
+repository marketplace for ChatGPT desktop and Codex is checked beside the
+Claude Code one.
 """
 
 from __future__ import annotations
@@ -363,6 +368,10 @@ def validate_plugin(root: Path, schemas_dir: Path, repo_root: Path | None = None
         findings += check_skill(root, skill)
     findings += check_containment(root)
     findings += check_layout(root, manifest, repo_root)
+    # Imported here: the OpenAI rules build on this module's helpers.
+    from .openai_listing import check_extension
+
+    findings += check_extension(manifest, root)
     return findings
 
 
@@ -467,8 +476,11 @@ def main(argv: list[str] | None = None) -> int:
     plugin = (args.plugin or repo / "plugin").resolve()
     schemas = (args.schemas or repo / "schemas" / "agent-plugins").resolve()
 
+    from .openai_listing import check_agents_marketplace
+
     findings = validate_plugin(plugin, schemas, repo)
     findings += check_claude_marketplace(repo, plugin)
+    findings += check_agents_marketplace(repo, plugin)
     if not args.no_hygiene:
         findings += check_public_hygiene(repo)
     if args.check_upstream:

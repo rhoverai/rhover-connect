@@ -163,7 +163,7 @@ def test_unexpected_root_entry(plugin):
 
 
 def test_declared_extension_directory_is_allowed(plugin):
-    edit_json(plugin / "plugin.json", lambda d: d.update(extensions={"com.example.client": {}}))
+    edit_json(plugin / "plugin.json", lambda d: d["extensions"].update({"com.example.client": {}}))
     (plugin / "com.example.client").mkdir()
     assert errors(validate_plugin(plugin, SCHEMAS)) == []
 

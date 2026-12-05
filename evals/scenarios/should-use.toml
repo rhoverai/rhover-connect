@@ -217,3 +217,31 @@ id = "status-plain-question"
 skill = "rhover-request-status"
 split = "train"
 prompt = "What's the status of my request for a trademark lawyer?"
+
+# The onboarding skill: the person has just added Rhover or asks how it works
+# before using it. No practice-area labels: nothing is matched.
+
+[[scenario]]
+id = "get-started-what-can-it-do"
+skill = "rhover-get-started"
+split = "train"
+smoke = true
+prompt = "I just added the Rhover plugin. What can it actually do, and how do I get started?"
+
+[[scenario]]
+id = "get-started-connect-account"
+skill = "rhover-get-started"
+split = "train"
+prompt = "how does connecting my rhover account work? what will you be able to do once it's connected"
+
+[[scenario]]
+id = "get-started-coverage"
+skill = "rhover-get-started"
+split = "validation"
+prompt = "Before I sign up for anything: what kinds of legal matters does Rhover handle?"
+
+[[scenario]]
+id = "get-started-allow-page"
+skill = "rhover-get-started"
+split = "validation"
+prompt = "Rhover says I'll have to choose Allow on its page. What exactly does that let you do for me?"

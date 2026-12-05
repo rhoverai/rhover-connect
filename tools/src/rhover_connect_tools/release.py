@@ -1,4 +1,6 @@
-"""Version and tag the Agent Plugin, the SDKs and the embeddable components. Publishes nothing.
+"""Version and tag the Agent Plugin, the SDKs and the embeddable components; build the OpenAI submission package.
+
+Publishes nothing.
 
 A release is a version bump reviewed and merged like any other change,
 followed by an annotated git tag on the merged commit: ``plugin-v<version>``
@@ -18,6 +20,13 @@ directory or GitHub release is touched: publishing waits for the owner
                                               confirm the version can be tagged
   rc-release [--target plugin|sdk|embed] tag [--push]
                                               tag HEAD when the version is new
+  rc-release --target openai build [--out DIR]
+                                              build and check dist/openai/<name>-<version>.zip
+  rc-release --target openai check [ZIP]      check a submission ZIP offline (default: build one
+                                              in a temporary directory and check it)
+
+The OpenAI target takes the plugin's version and never tags, uploads or
+connects to anything (openai_submission.py).
 """
 
 from __future__ import annotations
@@ -29,7 +38,9 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from types import ModuleType
 
 from .validate import SEMVER, discover_skills, validate_plugin
 
@@ -385,27 +396,34 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument(
         "--target",
-        choices=["plugin", "sdk", "embed"],
+        choices=["plugin", "sdk", "embed", "openai"],
         default="plugin",
-        help="the Agent Plugin (default), the SDKs or the embeddable components",
+        help="the Agent Plugin (default), the SDKs, the embeddable components or the OpenAI submission package",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     bump_cmd = sub.add_parser("bump", help="set the next version in the target's version files")
     bump_cmd.add_argument("how", help="major, minor, patch or an explicit X.Y.Z")
-    sub.add_parser("check", help="confirm HEAD's version can be tagged")
-    sub.add_parser("build", help="embed: rebuild and hash the current, untagged version's script")
+    check_cmd = sub.add_parser("check", help="confirm HEAD's version can be tagged (openai: check a submission ZIP)")
+    check_cmd.add_argument("zip", nargs="?", type=Path, help="openai only: the submission ZIP to check")
+    build_cmd = sub.add_parser(
+        "build", help="embed: rebuild and hash the untagged version's script; openai: build and check the OpenAI ZIP"
+    )
+    build_cmd.add_argument("--out", type=Path, help="openai only: output directory (default: <repo>/dist/openai)")
     tag_cmd = sub.add_parser("tag", help="create the plugin-v<version> tag on HEAD if it is new")
     tag_cmd.add_argument("--push", action="store_true", help="push the new tag to origin")
     args = parser.parse_args(argv)
     repo = args.repo.resolve()
     manifest = repo / "plugin" / "plugin.json"
+    if args.target == "openai":
+        return openai_main(repo, args)
+    if getattr(args, "zip", None) is not None or getattr(args, "out", None) is not None:
+        parser.error("a ZIP argument and --out apply only to --target openai")
     if args.target == "sdk":
         return sdk_main(repo, args)
     if args.target == "embed":
         return embed_main(repo, args)
     if args.command == "build":
-        print("build is for --target embed", file=sys.stderr)
-        return 2
+        parser.error("build applies only to --target embed or openai")
 
     if args.command == "bump":
         current = read_version(manifest)
@@ -472,6 +490,48 @@ def sdk_main(repo: Path, args: argparse.Namespace) -> int:
         print(f"ok: {tag} {'already released' if released else 'will be tagged when this commit reaches main'}")
         return 0
     return tag_release(repo, args.push, "sdk")
+
+
+def openai_main(repo: Path, args: argparse.Namespace) -> int:
+    from . import openai_submission as submission
+
+    if args.command in ("bump", "tag"):
+        print("the OpenAI package takes the plugin's version: use --target plugin", file=sys.stderr)
+        return 1
+    try:
+        return _openai_command(repo, args, submission)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"cannot build the OpenAI package: {exc}", file=sys.stderr)
+        return 1
+
+
+def _openai_command(repo: Path, args: argparse.Namespace, submission: ModuleType) -> int:
+    if args.command == "build":
+        path, findings = submission.build_and_check(repo, (args.out or repo / submission.OUT_DIR).resolve())
+        return report_submission(repo, path, findings)
+    if args.zip is not None:
+        zip_path = args.zip.resolve()
+        return report_submission(repo, zip_path, submission.check_zip(zip_path, repo / "schemas" / "agent-plugins"))
+    with tempfile.TemporaryDirectory(prefix="rhover-openai-build-") as scratch:
+        path, findings = submission.build_and_check(repo, Path(scratch))
+        return report_submission(repo, path, findings, kept=False)
+
+
+def report_submission(repo: Path, path: Path, findings: list, kept: bool = True) -> int:
+    from .openai_submission import NOT_CHECKED
+
+    for finding in findings:
+        print(finding)
+    errors = [f for f in findings if f.level == "error"]
+    shown = path.relative_to(repo) if kept and path.is_relative_to(repo) else path.name
+    print(
+        f"{'FAIL' if errors else 'OK'}: {shown}{'' if kept else ' (built in a temporary directory)'}, "
+        f"{len(errors)} error(s), {len(findings) - len(errors)} warning(s). Nothing was uploaded."
+    )
+    print("Not checkable offline; complete in OpenAI's portal or on Rhover's service before submitting:")
+    for item in NOT_CHECKED:
+        print(f"  - {item}")
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":

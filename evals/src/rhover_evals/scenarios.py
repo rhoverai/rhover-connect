@@ -10,7 +10,7 @@ from . import SCENARIOS
 from .simulator import World
 
 KINDS = {"should-use.toml": "should_use", "should-not.toml": "should_not", "workflow.toml": "workflow"}
-SKILLS = {"rhover-find-professional", "rhover-request-status"}
+SKILLS = {"rhover-find-professional", "rhover-get-started", "rhover-request-status"}
 CONSENT = {"yes", "no", "edit_then_yes"}
 EXPECT = {
     "created",

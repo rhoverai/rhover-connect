@@ -2,7 +2,8 @@ name: CI
 # Validation for every change: lint, the Agent Plugin against the canonical
 # Agent Plugins 1.0.0 schemas and the specification's rules, the Agent Skills
 # reference validator (skills-ref), the Claude Code marketplace entry, public
-# hygiene, the scenario set, the unit tests and the release check. Nightly it
+# hygiene, the scenario set, the unit tests, the release check and the offline
+# check of the OpenAI plugin directory package. Nightly it
 # also compares the vendored schemas with the published ones.
 #
 # The SDKs job checks the JavaScript and Python SDKs on the latest Node 22 with
@@ -78,6 +79,8 @@ jobs:
         run: uv run pytest
       - name: Release check
         run: uv run rc-release check
+      - name: OpenAI submission package (built and checked offline; uploads nothing)
+        run: uv run rc-release --target openai check
       - name: Compare vendored schemas with agent-plugins.org
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: uv run rc-validate --check-upstream

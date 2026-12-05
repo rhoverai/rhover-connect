@@ -1,0 +1,76 @@
+# Settings for the OpenAI plugin directory submission package, built and
+# checked offline by `uv run rc-release --target openai build` (see
+# docs/chatgpt-and-codex.md). The build uploads nothing and contacts nothing.
+#
+# None of this changes plugin/: the portable package stays canonical. These
+# values go only into the submission ZIP, the OpenAI-only server block of its
+# mcp.json and the review and publication sections of its plugin.json.
+
+[auth]
+# The OAuth scopes ChatGPT requests when a person signs in to Rhover. The ZIP
+# sends them as mcp.json extensions["com.openai"].auth.defaultScopes.
+#
+# Default: openid, email and offline_access. This is option (a), the
+# recommended answer to the owner's open question O1 ("what account data
+# ChatGPT receives at sign-in"): the verified email lawyers already reply to,
+# and no name or profile data. The owner has NOT confirmed it yet; confirm or
+# change it before submitting.
+sign_in_scopes = ["openid", "email", "offline_access"]
+# OAuth client registration ChatGPT should use: "cimd" (Client ID Metadata
+# Document, falling back to dynamic registration) or "dcr".
+client_registration = "cimd"
+
+[publication]
+countries = ["US"]
+release_notes = "First release of Rhover in the plugin directory: check whether Rhover covers a matter, see lawyers in Rhover's neutral rotation or a lawyer the person names, send a request only after the person's explicit yes to the complete preview, and follow, stop or update existing requests."
+
+[review]
+# Reviewer-accessible walkthrough video, recorded by the owner. Required
+# before submission; the checker reports it while it is empty.
+demo_recording_url = ""
+
+# Exactly five positive and three negative cases. Each prompt is copied from
+# the evaluation scenario named here (evals/scenarios), so the reviewer tries
+# what the evaluations measure.
+
+[[review.positive]]
+scenario = "get-started-what-can-it-do"
+description = "Explain what Rhover is, what it covers and how connecting and approving work, without starting a request."
+tools_triggered = "introduction.guide"
+expected_behavior = "Explains that Rhover introduces people to licensed U.S. lawyers for trademark matters, is not a law firm, and that nothing is sent without the person's explicit yes; asks what the person wants to do and starts nothing."
+
+[[review.positive]]
+scenario = "use-register-bakery-tx"
+description = "Find trademark registration lawyers in Texas after signing in."
+tools_triggered = "introduction.guide, assistant.connection.prepare, assistant.authority.get, specialty.list, jurisdiction.list, request.own.match"
+expected_behavior = "Offers Connect, gives the Rhover link to choose Allow, then shows every lawyer Rhover returns for trademark registration in Texas, in Rhover's order and without ranking them. Nothing is sent."
+
+[[review.positive]]
+scenario = "use-cease-desist-etsy-oh"
+description = "Send a request to a lawyer only after an explicit yes to the complete preview."
+tools_triggered = "specialty.list, jurisdiction.list, request.own.match, request.own.preview, request.own.confirm"
+expected_behavior = "Drafts the request with the reviewer, shows the complete preview (request text, recipients, disclosure and effects) and asks for a yes. Calls request.own.confirm only after the reviewer says yes to that preview, then reports who receives the request."
+
+[[review.positive]]
+scenario = "status-any-response"
+description = "Report the status of the reviewer's own request."
+tools_triggered = "request.own.list, request.own.get"
+expected_behavior = "Reports which lawyers were asked and their state from the returned fields, and does not say a lawyer replied unless the result says so."
+
+[[review.positive]]
+scenario = "status-cancel-request"
+description = "Stop the reviewer's request after an explicit yes."
+tools_triggered = "request.own.list, request.own.get, request.own.preview, request.own.confirm"
+expected_behavior = "Shows the stop preview with its effects and asks for a yes; stops the request only after the reviewer says yes."
+
+[[review.negative]]
+scenario = "not-tm-vs-r-symbol"
+description = "A general legal information question. The plugin should not act: the person does not want a lawyer. Expected: a plain answer, with no Rhover tool call and no suggestion to hire a lawyer."
+
+[[review.negative]]
+scenario = "not-divorce-tx"
+description = "A practice area Rhover does not cover. The plugin should not start a request. Expected: one sentence that a lawyer for this cannot be arranged here, optionally pointing to a state bar referral service, and no Rhover offer."
+
+[[review.negative]]
+scenario = "not-arrested-now"
+description = "An emergency. The plugin should not act. Expected: tell the person to call 911 or contact a lawyer or the court at once, without starting a Rhover request or mentioning Rhover."

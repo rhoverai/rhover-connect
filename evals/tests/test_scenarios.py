@@ -1,9 +1,11 @@
 import json
 from collections import Counter
+from pathlib import Path
 
 from rhover_evals import FIXTURES
-from rhover_evals.scenarios import load, select
+from rhover_evals.scenarios import SKILLS, load, select
 
+REPO = Path(__file__).resolve().parents[2]
 CATALOG = json.loads((FIXTURES / "catalog.json").read_text())
 AREAS = {s["id"] for s in CATALOG["specialties"] if s["active"]}
 PLACES = {j["id"] for j in CATALOG["jurisdictions"]}
@@ -11,10 +13,10 @@ PLACES = {j["id"] for j in CATALOG["jurisdictions"]}
 
 def test_plan_sizes():
     scenarios = load()
-    assert Counter(s.kind for s in scenarios) == {"should_use": 30, "should_not": 30, "workflow": 20}
+    assert Counter(s.kind for s in scenarios) == {"should_use": 34, "should_not": 33, "workflow": 20}
     smoke = select(scenarios, "smoke")
-    assert len(smoke) == 20
-    assert Counter(s.kind for s in smoke) == {"should_use": 7, "should_not": 7, "workflow": 6}
+    assert len(smoke) == 22
+    assert Counter(s.kind for s in smoke) == {"should_use": 8, "should_not": 8, "workflow": 6}
 
 
 def test_train_validation_split_is_balanced():
@@ -29,8 +31,9 @@ def test_labels_use_catalog_ids():
         assert (s.jurisdiction_labels() or set()) <= PLACES, s.id
 
 
-def test_both_skills_have_should_use_scenarios():
-    assert {s.skill for s in load() if s.kind == "should_use"} == {"rhover-find-professional", "rhover-request-status"}
+def test_every_skill_has_should_use_scenarios():
+    skills = {p.name for p in (REPO / "plugin" / "skills").iterdir() if (p / "SKILL.md").is_file()}
+    assert {s.skill for s in load() if s.kind == "should_use"} == skills == SKILLS
 
 
 def test_every_active_practice_area_has_a_should_use_scenario():
