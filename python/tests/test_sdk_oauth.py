@@ -64,6 +64,36 @@ def test_discovery_reads_the_endpoints_from_rhover(mock: Mock) -> None:
     ]
 
 
+def test_discovery_matches_the_resource_however_the_origin_is_spelled() -> None:
+    # RFC 9728 3.3: the metadata's resource must equal the resource identifier the client expects.
+    seen: list[str] = []
+
+    def production(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if request.url.path == "/.well-known/oauth-protected-resource/mcp":
+            return httpx.Response(
+                200,
+                json={"resource": "https://mcp.rhover.ai/mcp", "authorization_servers": ["https://auth.example.test"]},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "issuer": "https://auth.example.test",
+                "authorization_endpoint": "https://auth.example.test/authorize",
+                "token_endpoint": "https://auth.example.test/token",
+                "code_challenge_methods_supported": ["S256"],
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(production)) as client:
+        oauth = RhoverOAuth.discover("client_example", base_url="https://MCP.Rhover.AI:443", http_client=client)
+    assert oauth.resource == "https://mcp.rhover.ai/mcp"
+    assert seen == [
+        "https://mcp.rhover.ai/.well-known/oauth-protected-resource/mcp",
+        "https://auth.example.test/.well-known/oauth-authorization-server",
+    ]
+
+
 def test_the_authorization_url_carries_an_s256_challenge_of_the_verifier(mock: Mock) -> None:
     oauth = RhoverOAuth.discover("client_example", base_url=mock.url)
     request = oauth.authorization_url(redirect_uri=REDIRECT, state="s-123")

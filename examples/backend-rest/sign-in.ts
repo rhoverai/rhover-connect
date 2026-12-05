@@ -14,7 +14,7 @@ const tokens = new Map<string, TokenSet>(); // by person: use your database, enc
 
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", redirectUri);
-  const session = /session=([\w-]+)/.exec(req.headers.cookie ?? "")?.[1] ?? randomUUID();
+  const session = /(?:^|;\s*)session=([\w-]+)/.exec(req.headers.cookie ?? "")?.[1] ?? randomUUID();
   if (url.pathname === "/connect") {
     // 1. Send the person to Rhover's sign-in, remembering the state and PKCE verifier.
     const request = await oauth.authorizationUrl({ redirectUri });

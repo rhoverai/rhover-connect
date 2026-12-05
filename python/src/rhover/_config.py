@@ -94,7 +94,14 @@ def check_base_url(url: str) -> str:
         raise ConfigurationError(
             "base_url must use https: credentials are never sent over plain http except to this machine (loopback)."
         )
-    return f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
+    try:
+        port = parts.port
+    except ValueError:
+        raise ConfigurationError(f"base_url must be an http(s) URL, got {url!r}.") from None
+    netloc = f"[{host}]" if ":" in host else host
+    if port is not None and port != {"http": 80, "https": 443}[parts.scheme]:
+        netloc = f"{netloc}:{port}"
+    return f"{parts.scheme}://{netloc}{parts.path.rstrip('/')}"
 
 
 def _loopback(host: str) -> bool:

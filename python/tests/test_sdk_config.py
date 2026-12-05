@@ -23,6 +23,24 @@ def test_a_test_key_needs_the_sandbox_origin(monkeypatch: pytest.MonkeyPatch) ->
         Rhover(make_key("test"), base_url=LIVE_ORIGIN)
 
 
+@pytest.mark.parametrize(
+    "production", ["https://MCP.Rhover.AI", "https://mcp.rhover.ai:443/", " https://mcp.rhover.ai"]
+)
+def test_a_test_key_cannot_reach_production_by_another_spelling(production: str) -> None:
+    with pytest.raises(ConfigurationError, match="cannot call production"):
+        Rhover(make_key("test"), base_url=production)
+    assert Rhover(make_key("live"), base_url=production).base_url == "https://mcp.rhover.ai"
+
+
+def test_the_origin_is_canonical() -> None:
+    assert Rhover(make_key("live"), base_url="http://LOCALHOST:80/v1/").base_url == "http://localhost/v1"
+    assert (
+        Rhover(make_key("live"), base_url="https://api.example.test:8443").base_url == "https://api.example.test:8443"
+    )
+    with pytest.raises(ConfigurationError, match="http"):
+        Rhover(make_key("live"), base_url="https://api.example.test:port")
+
+
 def test_environment_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RHOVER_SECRET_KEY", make_key("test"))
     monkeypatch.setenv("RHOVER_BASE_URL", "http://127.0.0.1:9")

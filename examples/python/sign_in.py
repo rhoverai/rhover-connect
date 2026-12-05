@@ -7,6 +7,7 @@ http://127.0.0.1:3000/connect to start.
 
 import os
 import secrets
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,8 +24,8 @@ tokens: dict[str, TokenSet] = {}  # by person: use your database, encrypted
 class App(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         url = urlsplit(self.path)
-        cookie = self.headers.get("Cookie", "")
-        session = cookie.removeprefix("session=") if cookie.startswith("session=") else secrets.token_urlsafe(16)
+        cookie = SimpleCookie(self.headers.get("Cookie", "")).get("session")
+        session = cookie.value if cookie else secrets.token_urlsafe(16)
         if url.path == "/connect":
             # 1. Send the person to Rhover's sign-in, remembering the state and PKCE verifier.
             request = oauth.authorization_url(redirect_uri=REDIRECT_URI)

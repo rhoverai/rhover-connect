@@ -83,6 +83,7 @@ http://127.0.0.1:3000/connect to start.
 
 import os
 import secrets
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -99,8 +100,8 @@ tokens: dict[str, TokenSet] = {}  # by person: use your database, encrypted
 class App(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         url = urlsplit(self.path)
-        cookie = self.headers.get("Cookie", "")
-        session = cookie.removeprefix("session=") if cookie.startswith("session=") else secrets.token_urlsafe(16)
+        cookie = SimpleCookie(self.headers.get("Cookie", "")).get("session")
+        session = cookie.value if cookie else secrets.token_urlsafe(16)
         if url.path == "/connect":
             # 1. Send the person to Rhover's sign-in, remembering the state and PKCE verifier.
             request = oauth.authorization_url(redirect_uri=REDIRECT_URI)
@@ -422,13 +423,18 @@ async def receive(path: str, headers: dict[str, str], body: bytes) -> int:
 async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     """A minimal HTTP/1.1 server, one request per connection, so the example needs nothing but the SDK."""
     with closing(writer):
-        _, path, _ = (await reader.readline()).decode("latin-1").split(" ", 2)
+        request = (await reader.readline()).decode("latin-1").split()
+        if not request:
+            return
         headers = {}
         while (line := await reader.readline()).strip():
             name, _, value = line.decode("latin-1").partition(":")
             headers[name.strip().lower()] = value.strip()
-        body = await reader.readexactly(int(headers.get("content-length", "0")))
-        status = await receive(path, headers, body)
+        length = headers.get("content-length", "0")
+        if len(request) != 3 or not (length.isascii() and length.isdigit()):
+            status = 400
+        else:
+            status = await receive(request[1], headers, await reader.readexactly(int(length)))
         writer.write(f"HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\nContent-Length: 0\r\n\r\n".encode())
         await writer.drain()
 
