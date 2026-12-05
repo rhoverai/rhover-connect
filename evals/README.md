@@ -4,7 +4,7 @@ These evaluations measure whether the Rhover Agent Plugin helps an assistant do 
 
 Every run compares two arms:
 
-- **skill**: the plugin as shipped (both skills plus Rhover's MCP server);
+- **skill**: the plugin as shipped (its skills plus Rhover's MCP server);
 - **baseline**: the same MCP server and server instructions without the skills.
 
 ## What runs
