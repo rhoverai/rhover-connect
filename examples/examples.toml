@@ -80,3 +80,15 @@ path = "examples/python/webhook_receiver_async.py"
 language = "python"
 kind = "webhook-receiver"
 run = ["python", "{path}"]
+
+[[example]]
+path = "examples/backend-rest/handoff-redirect.ts"
+language = "typescript"
+kind = "handoff-redirect"
+run = ["node", "{path}"]
+
+[[example]]
+path = "examples/python/handoff_redirect.py"
+language = "python"
+kind = "handoff-redirect"
+run = ["python", "{path}"]

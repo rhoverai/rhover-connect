@@ -24,7 +24,14 @@ from pathlib import Path
 from . import codegen, compat, examples, mock, openapi, sync
 from .openapi import SchemaError
 
-DOCS = ["docs", "packages/sdk-js/README.md", "python/README.md", "README.md"]
+DOCS = [
+    "docs",
+    "packages/sdk-js/README.md",
+    "packages/embed/README.md",
+    "packages/react/README.md",
+    "python/README.md",
+    "README.md",
+]
 
 
 def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:

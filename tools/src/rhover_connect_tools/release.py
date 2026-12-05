@@ -1,22 +1,30 @@
-"""Version and tag the Agent Plugin and the SDKs. Publishes nothing.
+"""Version and tag the Agent Plugin, the SDKs and the embeddable components. Publishes nothing.
 
 A release is a version bump reviewed and merged like any other change,
 followed by an annotated git tag on the merged commit: ``plugin-v<version>``
 for the Agent Plugin (``plugin/plugin.json``), ``sdk-v<version>`` for the
-JavaScript and Python SDKs, which share one version. No package registry,
-marketplace, directory or GitHub release is touched: publishing waits for the
-owner (CONTRIBUTING.md, "Releasing").
+JavaScript and Python SDKs, which share one version, and ``embed-v<version>``
+for ``@rhover/embed`` and ``@rhover/react``, which share one version and whose
+hosted script is committed per version with its integrity hash
+(``packages/embed/releases/``). No package registry, CDN, marketplace,
+directory or GitHub release is touched: publishing waits for the owner
+(CONTRIBUTING.md, "Releasing").
 
-  rc-release [--target plugin|sdk] bump patch|minor|major|<X.Y.Z>
+  rc-release [--target plugin|sdk|embed] bump patch|minor|major|<X.Y.Z>
                                               edit the version files for a release PR
-  rc-release [--target plugin|sdk] check      confirm the version can be tagged
-  rc-release [--target plugin|sdk] tag [--push]
+                                              (embed: also build and hash the script)
+  rc-release --target embed build             rebuild the current, untagged version's script
+  rc-release [--target plugin|sdk|embed] check
+                                              confirm the version can be tagged
+  rc-release [--target plugin|sdk|embed] tag [--push]
                                               tag HEAD when the version is new
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -36,6 +44,25 @@ SDK_VERSION_FILES = [
     ("package-lock.json", r'("packages/sdk-js": \{\s*"name": "@rhover/sdk",\s*"version": ")([^"]*)(")'),
     ("uv.lock", r'(name = "rhover"\nversion = ")([^"]*)("\nsource = \{ editable = "python" \})'),
 ]
+
+
+EMBED_TAG_PREFIX = "embed-v"
+# Every place holding the embed version (a file may hold it more than once).
+EMBED_VERSION_FILES = [
+    ("packages/embed/package.json", r'(\A\{[^{}]*?"version"\s*:\s*")([^"]*)(")'),
+    ("packages/embed/src/version.ts", r'(export const VERSION = ")([^"]*)(")'),
+    ("packages/react/package.json", r'(\A\{[^{}]*?"version"\s*:\s*")([^"]*)(")'),
+    ("packages/react/package.json", r'("@rhover/embed"\s*:\s*")([^"]*)(")'),
+    ("package-lock.json", r'("packages/embed": \{\s*"name": "@rhover/embed",\s*"version": ")([^"]*)(")'),
+    ("package-lock.json", r'("packages/react": \{\s*"name": "@rhover/react",\s*"version": ")([^"]*)(")'),
+    ("package-lock.json", r'("packages/react": \{[^}]*?"dependencies": \{\s*"@rhover/embed": ")([^"]*)(")'),
+]
+EMBED_MANIFEST = Path("packages/embed/releases/manifest.json")
+EMBED_BUILT = Path("packages/embed/dist/script/rhover.js")
+# The copy-and-paste script tag in documentation and examples.
+EMBED_SNIPPET = re.compile(
+    r'https://rhover\.ai/embed/v(?P<version>[^/"]+)/rhover\.js" integrity="(?P<integrity>sha384-[^"]*)"'
+)
 
 
 def parse_version(version: str) -> tuple[int, int, int, tuple]:
@@ -151,6 +178,147 @@ def check_sdk(repo: Path) -> tuple[str, str | None]:
     return tag, None
 
 
+def embed_versions(repo: Path) -> list[tuple[str, str | None]]:
+    """The embed version each place states (None: the file or the pattern is missing)."""
+    found: list[tuple[str, str | None]] = []
+    for rel, pattern in EMBED_VERSION_FILES:
+        path = repo / rel
+        match = re.search(pattern, path.read_text()) if path.is_file() else None
+        found.append((rel, match.group(2) if match else None))
+    return found
+
+
+def embed_version(repo: Path) -> tuple[str | None, str | None]:
+    """(version, problem): the one version every place agrees on."""
+    found = embed_versions(repo)
+    distinct = {v for _, v in found}
+    if None in distinct or len(distinct) != 1:
+        return None, "the embed version files disagree: " + ", ".join(f"{k}={v}" for k, v in found)
+    version = distinct.pop()
+    if version is None or not SEMVER.match(version):
+        return None, f"not a Semantic Version: {version!r}"
+    return version, None
+
+
+def write_embed_version(repo: Path, version: str) -> None:
+    for rel, pattern in EMBED_VERSION_FILES:
+        path = repo / rel
+        text, count = re.subn(pattern, rf"\g<1>{version}\g<3>", path.read_text(), count=1)
+        if count != 1:
+            raise ValueError(f"{rel}: no embed version found")
+        path.write_text(text)
+
+
+def file_hashes(data: bytes) -> dict[str, object]:
+    return {
+        "integrity": "sha384-" + base64.b64encode(hashlib.sha384(data).digest()).decode(),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes": len(data),
+    }
+
+
+def snippet_files(repo: Path) -> list[Path]:
+    """Tracked text files that show the hosted script's tag."""
+    out = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    files = []
+    for rel in out.split("\0"):
+        path = repo / rel
+        if not rel or not path.is_file() or rel.startswith("packages/embed/releases/"):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if EMBED_SNIPPET.search(text):
+            files.append(path)
+    return files
+
+
+def sync_embed_snippets(repo: Path, version: str, integrity: str) -> list[str]:
+    """Point every shown script tag at this version and its integrity hash."""
+    changed = []
+    for path in snippet_files(repo):
+        text = path.read_text(encoding="utf-8")
+        new = EMBED_SNIPPET.sub(f'https://rhover.ai/embed/v{version}/rhover.js" integrity="{integrity}"', text)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            changed.append(path.relative_to(repo).as_posix())
+    return changed
+
+
+def build_embed(repo: Path) -> int:
+    """Build the script, write the current version's release file and entry, and update the shown tags."""
+    version, problem = embed_version(repo)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    assert version is not None
+    if EMBED_TAG_PREFIX + version in plugin_tags(repo, EMBED_TAG_PREFIX):
+        print(f"embed {version} is released (tagged); bump the version first", file=sys.stderr)
+        return 1
+    for script in ("build", "release"):
+        subprocess.run(["npm", "run", script, "--workspace", "@rhover/embed"], cwd=repo, check=True)
+    manifest = json.loads((repo / EMBED_MANIFEST).read_text())
+    changed = sync_embed_snippets(repo, version, manifest["versions"][version]["integrity"])
+    print(f"embed {version}: {manifest['versions'][version]['integrity']}; script tags updated in {changed or 'none'}")
+    return 0
+
+
+def check_embed(repo: Path) -> tuple[str, str | None]:
+    """Return (tag, problem) for HEAD's embed version.
+
+    Every released file must match its manifest entry and, once tagged, stay
+    byte for byte what the tag holds. An untagged version's file must be what
+    the sources build (``npm run build`` first). Every shown script tag must
+    name the current version with its integrity hash.
+    """
+    version, problem = embed_version(repo)
+    if problem:
+        return "", problem
+    assert version is not None
+    manifest_path = repo / EMBED_MANIFEST
+    if not manifest_path.is_file():
+        return "", f"{EMBED_MANIFEST} is missing: run rc-release --target embed build"
+    versions = json.loads(manifest_path.read_text())["versions"]
+    if version not in versions:
+        return "", f"{EMBED_MANIFEST} has no entry for {version}: run rc-release --target embed build"
+    for released, entry in versions.items():
+        path = repo / "packages/embed" / entry["file"]
+        if entry["file"] != f"releases/{released}/rhover.js" or entry["path"] != f"/embed/v{released}/rhover.js":
+            return "", f"{EMBED_MANIFEST}: {released} names the wrong file or address"
+        if not path.is_file():
+            return "", f"{path.relative_to(repo)} is missing"
+        hashes = file_hashes(path.read_bytes())
+        if any(entry[k] != v for k, v in hashes.items()):
+            return "", f"{path.relative_to(repo)} does not match its entry in {EMBED_MANIFEST}"
+    tags = plugin_tags(repo, EMBED_TAG_PREFIX)
+    for tag in tags:
+        released = tag[len(EMBED_TAG_PREFIX) :]
+        rel = f"packages/embed/releases/{released}/rhover.js"
+        shown = subprocess.run(["git", "-C", str(repo), "show", f"{tag}:{rel}"], capture_output=True, check=False)
+        if shown.returncode != 0 or released not in versions:
+            return "", f"{tag} was released but {rel} or its manifest entry is gone"
+        if shown.stdout != (repo / rel).read_bytes():
+            return "", f"{rel} changed after {tag}: a released script never changes; bump the version"
+    tag = EMBED_TAG_PREFIX + version
+    newer = [t for t in tags if parse_version(t[len(EMBED_TAG_PREFIX) :]) > parse_version(version)]
+    if newer:
+        return tag, f"{version} is older than released {', '.join(sorted(newer))}"
+    if tag not in tags:
+        built = repo / EMBED_BUILT
+        if not built.is_file():
+            return tag, f"{EMBED_BUILT} is missing: run npm run build --workspace @rhover/embed first"
+        if built.read_bytes() != (repo / f"packages/embed/releases/{version}/rhover.js").read_bytes():
+            return tag, f"the sources no longer build releases/{version}/rhover.js: run rc-release --target embed build"
+    integrity = versions[version]["integrity"]
+    for path in snippet_files(repo):
+        for match in EMBED_SNIPPET.finditer(path.read_text(encoding="utf-8")):
+            if (match["version"], match["integrity"]) != (version, integrity):
+                rel = path.relative_to(repo).as_posix()
+                return tag, f"{rel} shows v{match['version']} {match['integrity']}: run rc-release --target embed build"
+    return tag, None
+
+
 def check(repo: Path) -> tuple[str, str | None]:
     """Return (tag, problem) for HEAD's plugin version.
 
@@ -174,11 +342,12 @@ def check(repo: Path) -> tuple[str, str | None]:
 
 
 def tag_release(repo: Path, push: bool, target: str = "plugin") -> int:
-    tag, problem = check(repo) if target == "plugin" else check_sdk(repo)
+    checks = {"plugin": check, "sdk": check_sdk, "embed": check_embed}
+    tag, problem = checks[target](repo)
     if problem:
         print(problem, file=sys.stderr)
         return 1
-    prefix = TAG_PREFIX if target == "plugin" else SDK_TAG_PREFIX
+    prefix = {"plugin": TAG_PREFIX, "sdk": SDK_TAG_PREFIX, "embed": EMBED_TAG_PREFIX}[target]
     if tag in plugin_tags(repo, prefix):
         tagged = git(repo, "rev-list", "-n", "1", tag).strip()
         print(f"{tag} already released at {tagged[:12]}; nothing to tag")
@@ -186,6 +355,14 @@ def tag_release(repo: Path, push: bool, target: str = "plugin") -> int:
     if target == "plugin":
         skills, _ = discover_skills(repo / "plugin")
         message = f"Rhover Agent Plugin {tag[len(TAG_PREFIX) :]}\n\nSkills: " + ", ".join(s.name for s in skills)
+    elif target == "embed":
+        version = tag[len(EMBED_TAG_PREFIX) :]
+        entry = json.loads((repo / EMBED_MANIFEST).read_text())["versions"][version]
+        message = (
+            f"Rhover embed {version}\n\nHosted script: {entry['path']} (packages/embed/{entry['file']})\n"
+            f"Integrity: {entry['integrity']}\nSHA-256: {entry['sha256']}\n\n"
+            "@rhover/embed (packages/embed) and @rhover/react (packages/react). Not published."
+        )
     else:
         from . import codegen
 
@@ -206,12 +383,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument(
-        "--target", choices=["plugin", "sdk"], default="plugin", help="the Agent Plugin (default) or the SDKs"
+        "--target",
+        choices=["plugin", "sdk", "embed"],
+        default="plugin",
+        help="the Agent Plugin (default), the SDKs or the embeddable components",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     bump_cmd = sub.add_parser("bump", help="set the next version in the target's version files")
     bump_cmd.add_argument("how", help="major, minor, patch or an explicit X.Y.Z")
-    sub.add_parser("check", help="confirm HEAD's plugin version can be tagged")
+    sub.add_parser("check", help="confirm HEAD's version can be tagged")
+    sub.add_parser("build", help="embed: rebuild and hash the current, untagged version's script")
     tag_cmd = sub.add_parser("tag", help="create the plugin-v<version> tag on HEAD if it is new")
     tag_cmd.add_argument("--push", action="store_true", help="push the new tag to origin")
     args = parser.parse_args(argv)
@@ -219,6 +400,11 @@ def main(argv: list[str] | None = None) -> int:
     manifest = repo / "plugin" / "plugin.json"
     if args.target == "sdk":
         return sdk_main(repo, args)
+    if args.target == "embed":
+        return embed_main(repo, args)
+    if args.command == "build":
+        print("build is for --target embed", file=sys.stderr)
+        return 2
 
     if args.command == "bump":
         current = read_version(manifest)
@@ -238,6 +424,30 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ok: {tag} {'already released' if released else 'will be tagged when this commit reaches main'}")
         return 0
     return tag_release(repo, args.push)
+
+
+def embed_main(repo: Path, args: argparse.Namespace) -> int:
+    if args.command == "bump":
+        current, problem = embed_version(repo)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 1
+        assert current is not None
+        new = bump(current, args.how)
+        write_embed_version(repo, new)
+        print(f"embed version {current} -> {new} ({', '.join(sorted({rel for rel, _ in EMBED_VERSION_FILES}))})")
+        return build_embed(repo)
+    if args.command == "build":
+        return build_embed(repo)
+    if args.command == "check":
+        tag, problem = check_embed(repo)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 1
+        released = tag in plugin_tags(repo, EMBED_TAG_PREFIX)
+        print(f"ok: {tag} {'already released' if released else 'will be tagged when this commit reaches main'}")
+        return 0
+    return tag_release(repo, args.push, "embed")
 
 
 def sdk_main(repo: Path, args: argparse.Namespace) -> int:

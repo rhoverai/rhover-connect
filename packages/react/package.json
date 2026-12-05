@@ -1,0 +1,56 @@
+{
+  "name": "@rhover/react",
+  "version": "0.1.0",
+  "description": "React components for Rhover's embeddable widgets: thin wrappers over @rhover/embed.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rhoverai/rhover-connect.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/rhoverai/rhover-connect/tree/main/packages/react",
+  "keywords": [
+    "rhover",
+    "lawyer",
+    "react",
+    "embed"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json --noEmit && biome check .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rhover/embed": "0.1.0"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

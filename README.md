@@ -11,13 +11,14 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 | [`evals/`](evals) | The evaluation harness: 80 public scenarios, a simulated Rhover MCP server, a Claude Code runner and the metrics. |
 | [`packages/sdk-js/`](packages/sdk-js) | **`@rhover/sdk`**, the JavaScript and TypeScript SDK (server-side, no runtime dependencies). |
 | [`python/`](python) | **`rhover`**, the Python SDK (synchronous and `asyncio`). |
+| [`packages/embed/`](packages/embed) | **`@rhover/embed`**, the embeddable web components and their hosted script (one file per version, with its integrity hash). |
+| [`packages/react/`](packages/react) | **`@rhover/react`**, React wrappers of the same components. |
 | [`openapi/`](openapi) | The pinned copy of Rhover's partner OpenAPI document the SDKs are generated from, with its source. |
-| [`docs/`](docs) | Guides for [backend REST, JavaScript and TypeScript](docs/backend-rest.md) and [Python](docs/python.md). |
-| [`examples/`](examples) | Complete example programs; CI runs every one against a mock of the API built from the OpenAPI document. |
+| [`docs/`](docs) | Guides for [backend REST, JavaScript and TypeScript](docs/backend-rest.md), [Python](docs/python.md) and [web pages](docs/embed.md). |
+| [`examples/`](examples) | Complete example programs and pages; CI runs every one against a mock of the API (the pages in Google Chrome). |
 | [`schemas/`](schemas) | Vendored copies of the canonical Agent Plugins JSON Schemas used for validation. |
 | [`tools/`](tools) | Validation, SDK generation, the API mock, synchronization and release tooling for this repository. |
 
-Embeddable website components will join this repository later.
 
 > **Status.** The plugin is built and passes the Agent Plugins schema validation, but Rhover's production MCP endpoint (`https://mcp.rhover.ai/mcp`) is not open yet. Until it is, the plugin installs and its skills load, but signing in to Rhover does not work. The SDKs cover the operations in Rhover's partner OpenAPI document, person sign-in (OAuth with PKCE) and webhook verification with replay protection, and are tested only against a local mock built from that document: no public sandbox exists yet, so no test has run against Rhover's sandbox or production. The app routes they call with an app's secret key are built at Rhover but not live, and webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
 
@@ -75,9 +76,19 @@ Start with [docs/backend-rest.md](docs/backend-rest.md) or [docs/python.md](docs
 [`openapi/`](openapi) in step with Rhover's published document and opens a pull request when it changes; CI fails on
 stale generated code and on breaking SDK changes without a version bump. The plan's sync from a rhover-go release tag
 with contract tests against the sandbox is not built: there is no public sandbox to test against yet, so the workflow
-pulls the published document and tests against the mock (see [`openapi/README.md`](openapi/README.md)). The plan's
-`embed.createHandoff(...)` is not in the SDKs yet: it arrives with phase 3 (embeds and handoffs), once the `/v1/embed`
-routes are in Rhover's published partner API description.
+pulls the published document and tests against the mock (see [`openapi/README.md`](openapi/README.md)). The server-side
+start link of phase 3 (embeds and handoffs) is `handoff.create` in both SDKs, provisional like the other app routes
+until Rhover's published document describes it.
+
+## Web pages
+
+Rhover's web components put a button on a page that starts a person's request on Rhover: a partner app's button, a help
+picker, a context-aware suggestion, and the button form of a lawyer's or firm's own Website link, bound to that lawyer or
+firm. They never list or show lawyers, send nothing about the person, keep no cookies or storage, and work under a
+strict Content Security Policy; the hosted script is one small file per version with its integrity hash, and
+`@rhover/react` wraps the same elements. Start with [docs/embed.md](docs/embed.md); CI runs every example page in
+Google Chrome against a local mock, with axe, keyboard and Content Security Policy tests. Rhover's embed routes and its
+website's hosting of the script are built but not live, and nothing is published yet.
 
 ## Evaluations
 

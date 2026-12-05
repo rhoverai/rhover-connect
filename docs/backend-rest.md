@@ -8,9 +8,8 @@ Rhover's OpenAPI document, so what you read here is what runs.
 > **Status.** Rhover's production API and sandbox are not open to self-service developers yet, and nothing here is
 > published to npm. The app routes (`/v1/app/operations/*`) belong to Rhover Connect's apps and keys, which are built
 > but not live; the SDK describes them provisionally until Rhover's published API document does (see
-> [`openapi/README.md`](../openapi/README.md)). `embed.createHandoff`, which starts a person's request on Rhover from
-> your page, arrives with phase 3 (embeds and handoffs), once the `/v1/embed` routes are in Rhover's published partner
-> API description.
+> [`openapi/README.md`](../openapi/README.md)). The same holds for `handoff.create`, which starts a person's request on
+> Rhover from your own link (phase 3, embeds and handoffs); web pages use the [embeddable components](embed.md).
 
 ## Two kinds of credential
 
@@ -62,6 +61,43 @@ for (const profession of (await rhover.profession.list()).items) {
 
 Each operation is a method named after the operation (`profession.list` is `rhover.profession.list`), with its input
 and output typed from Rhover's OpenAPI document. `rhover.call("app.get", {})` calls any operation by name.
+
+## A link from your emails or app
+
+To send a person to Rhover from a link in your own emails or app, point the link at an endpoint of yours that calls
+`handoff.create` at the moment of the click and redirects to the address it returns. On Rhover the person signs in,
+writes the matter and approves the request themselves; your app never acts for them, and the handoff holds no personal
+data. Never put a handoff address itself into an email or message: it must be opened within 30 minutes, works once,
+and opens for one browser session only. A request the person confirms from it carries your partner's name, which you
+see only in your monthly counts. Web pages use the [embeddable components](embed.md) instead.
+
+<!-- example: examples/backend-rest/handoff-redirect.ts -->
+```ts
+// Start a person's request on Rhover from your own emails or app: your link points at this endpoint, which creates a
+// handoff at the moment the person clicks and sends them on to Rhover. Never email a handoff address itself: it must be
+// opened within 30 minutes and works once.
+// Run from your server: RHOVER_SECRET_KEY=rho_test_sk_... RHOVER_BASE_URL=<sandbox API origin> node handoff-redirect.ts
+import { createServer } from "node:http";
+import { Rhover, RhoverError } from "@rhover/sdk";
+
+const rhover = new Rhover(); // reads RHOVER_SECRET_KEY (and RHOVER_BASE_URL for the sandbox)
+
+createServer(async (req, res) => {
+  if (req.method !== "GET" || req.url !== "/start-on-rhover") {
+    res.writeHead(404).end();
+    return;
+  }
+  try {
+    // Optional ids from the catalog preselect the request; the person can change them on Rhover.
+    const handoff = await rhover.handoff.create({ practiceArea: "trademark_registration" });
+    res.writeHead(303, { Location: handoff.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    res.end();
+  } catch (error) {
+    console.error(error instanceof RhoverError ? error.message : error);
+    res.writeHead(503, { "Content-Type": "text/plain" }).end("Rhover is not available right now. Please try again.");
+  }
+}).listen(Number(process.env.PORT ?? 8080), () => console.log("listening"));
+```
 
 ## Without an SDK
 

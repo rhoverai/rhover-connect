@@ -88,6 +88,58 @@
       "provisional": true,
       "typePrefix": "AppGet"
     },
+    "app:handoff.create": {
+      "fields": {
+        "input": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "input.jurisdiction": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input.practiceArea": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "input.profession": {
+          "kind": "string",
+          "nullable": false,
+          "required": false
+        },
+        "output": {
+          "kind": "object",
+          "nullable": false,
+          "open": false,
+          "required": true
+        },
+        "output.expiresAt": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.handoffId": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        },
+        "output.url": {
+          "kind": "string",
+          "nullable": false,
+          "required": true
+        }
+      },
+      "idempotent": false,
+      "mutation": true,
+      "paginated": false,
+      "path": "/v1/app/operations/handoff.create",
+      "provisional": true,
+      "typePrefix": "AppHandoffCreate"
+    },
     "app:introduction.fee.list": {
       "fields": {
         "input": {

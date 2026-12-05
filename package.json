@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "npm run build --workspaces",
-    "check": "npm run check --workspaces && tsc -p examples/tsconfig.json && biome check .",
+    "check": "npm run check --workspaces && tsc -p examples/tsconfig.json && tsc -p examples/embed/react/tsconfig.json && biome check .",
     "test": "npm run test --workspaces"
   },
   "devDependencies": {

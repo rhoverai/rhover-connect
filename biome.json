@@ -1,7 +1,16 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "files": {
-    "includes": ["packages/**", "examples/**", "!**/dist", "!**/node_modules", "!packages/sdk-js/src/generated"]
+    "includes": [
+      "packages/**",
+      "examples/**",
+      "!**/dist",
+      "!**/node_modules",
+      "!packages/sdk-js/src/generated",
+      "!packages/embed/releases",
+      "!**/test-results",
+      "!**/playwright-report"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

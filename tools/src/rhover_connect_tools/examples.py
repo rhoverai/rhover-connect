@@ -16,7 +16,9 @@ the same delivery again (2xx, and handled only once) and one tampered delivery
 is started and walked through as a browser would: ``/connect`` must redirect to
 the mock's authorization server, which redirects back to the example's
 callback with a code; the callback must answer 2xx (and 400 for a state it did
-not issue).
+not issue). A handoff redirect (``kind = "handoff-redirect"``) is started and its
+``/start-on-rhover`` must answer each click with 303 to a fresh handoff address
+on Rhover's website (the mock's ``/start/hof_...``), never cached.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 class Example:
     path: str
     run: list[str]
-    kind: str  # script | webhook-receiver | oauth-app
+    kind: str  # script | webhook-receiver | oauth-app | handoff-redirect
     language: str
     expect: str = ""
 
@@ -135,6 +137,8 @@ def run_examples(repo: Path, only: str | None = None, verbose: bool = False) -> 
                 problem = _run_receiver(repo, cmd, env)
             elif ex.kind == "oauth-app":
                 problem = _run_oauth_app(repo, cmd, env, ex.expect)
+            elif ex.kind == "handoff-redirect":
+                problem = _run_handoff_redirect(repo, cmd, env)
             else:
                 problem = _run_script(repo, cmd, env, ex.expect, verbose)
             took = time.monotonic() - started
@@ -295,3 +299,32 @@ def _sign_in(app: str, rhover: str) -> str | None:
     if not 200 <= status < 300:
         return f"the callback answered HTTP {status}"
     return None
+
+
+def _run_handoff_redirect(repo: Path, cmd: list[str], env: dict) -> str | None:
+    port = _free_port()
+    proc, started = _start(repo, cmd, {**env, "PORT": str(port)}, port)
+    try:
+        problem = f"the app: {started}" if started else _click_twice(f"http://127.0.0.1:{port}", env["RHOVER_BASE_URL"])
+    finally:
+        out = _stop(proc)
+    if problem:
+        sys.stdout.write(out)
+    return problem
+
+
+def _click_twice(app: str, rhover: str) -> str | None:
+    """Each click must get its own handoff: 303 to Rhover's start page, not cacheable."""
+    seen = []
+    for _ in range(2):
+        status, headers = _get(f"{app}/start-on-rhover")
+        location = headers.get("Location", "")
+        if status != 303 or not re.fullmatch(re.escape(rhover) + r"/start/hof_[0-9A-Za-z]{43}", location):
+            return f"/start-on-rhover answered HTTP {status}, not 303 to a handoff ({location!r})"
+        if "no-store" not in headers.get("Cache-Control", ""):
+            return "the redirect may be cached: a handoff works once, so send Cache-Control: no-store"
+        seen.append(location)
+    if seen[0] == seen[1]:
+        return "two clicks got the same handoff"
+    status, _ = _get(f"{app}/elsewhere")
+    return None if status == 404 else f"/elsewhere answered HTTP {status}, not 404"

@@ -1,0 +1,52 @@
+{
+  "name": "@rhover/embed",
+  "version": "0.1.0",
+  "description": "Rhover's embeddable web components: a button, a help picker and a suggestion that start a request on Rhover.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rhoverai/rhover-connect.git",
+    "directory": "packages/embed"
+  },
+  "homepage": "https://github.com/rhoverai/rhover-connect/tree/main/packages/embed",
+  "keywords": [
+    "rhover",
+    "lawyer",
+    "web-components",
+    "embed"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "default": "./dist/esm/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "files": [
+    "dist/esm",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.esm.json && node scripts/bundle.mjs",
+    "release": "node scripts/bundle.mjs --release",
+    "check": "tsc -p tsconfig.json --noEmit && biome check .",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "demo": "node test/browser/demo.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

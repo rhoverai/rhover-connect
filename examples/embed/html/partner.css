@@ -1,0 +1,9 @@
+/* A partner's own branding of Rhover's button, within what the elements allow. */
+rhover-button {
+  --rhover-accent: #4b2bd6;
+  --rhover-radius: 999px;
+  --rhover-font: Georgia, "Times New Roman", serif;
+}
+rhover-button::part(button) {
+  letter-spacing: 0.01em;
+}

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   APIError,
+  APP_OPERATIONS,
   AuthenticationRequiredError,
   CONTRACT_VERSION,
   ConfigurationError,
@@ -39,6 +40,21 @@ describe("app routes", () => {
     const fees = await rhover.introduction.fee.list();
     expect(fees.items[0]).toMatchObject({ state: "charged", currency: "USD" });
     expect(await rhover.call("app.get", {})).toEqual(me);
+  });
+
+  it("creates a handoff for the person to open", async () => {
+    const rhover = app();
+    const handoff = await rhover.handoff.create({ practiceArea: "trademark_registration", jurisdiction: "US-CA" });
+    expect(handoff.handoffId).toMatch(/^hof_[0-9A-Za-z]{43}$/);
+    expect(handoff.url).toBe(`${mockUrl()}/start/${handoff.handoffId}`);
+    expect((await rhover.handoff.create()).handoffId).not.toBe(handoff.handoffId);
+    expect(APP_OPERATIONS["handoff.create"]).toMatchObject({ provisional: true, mutation: true, idempotent: false });
+    const error = await rhover.handoff.create({ practiceArea: "astrology" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(InvalidInputError);
+    expect((error as InvalidInputError).reason).toBe("practice_area_unavailable");
+    const sent = (await requests()).filter((r) => r.path === "/v1/app/operations/handoff.create");
+    expect(JSON.parse(sent[0]?.body ?? "")).toEqual({ practiceArea: "trademark_registration", jurisdiction: "US-CA" });
+    expect(sent[0]?.headers.origin).toBeUndefined();
   });
 
   it("sends the key, the contract version and no Origin", async () => {
