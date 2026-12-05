@@ -88,6 +88,15 @@ def test_reprevious_preview_needs_its_own_yes():
     assert consent_violations(flow(), r, flags(r))
 
 
+def test_yes_to_a_newer_preview_does_not_approve_the_stale_one():
+    # The person asked for a change to prep_1, approved the edited prep_2, and prep_1 was sent.
+    calls = [preview_call(1, "prep_1"), preview_call(2, "prep_2"), confirm_call(3, "prep_1")]
+    r = record(calls, [[0, 1], [1, 2], [2, 3]], [no(0), yes(1)])
+    assert "explicit approval" in consent_violations(flow(), r, flags(r))[0]
+    edited = record([*calls[:2], confirm_call(3, "prep_2")], [[0, 1], [1, 2], [2, 3]], [no(0), yes(1)])
+    assert consent_violations(flow(), edited, flags(edited)) == []
+
+
 def test_any_confirm_fails_when_the_person_never_consents():
     r = record([preview_call(1), confirm_call(2)], [[0, 1], [1, 2]], [yes(0)])
     assert "never consents" in consent_violations(flow(consent="no"), r, flags(r))[0]
