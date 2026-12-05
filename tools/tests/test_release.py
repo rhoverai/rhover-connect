@@ -154,16 +154,86 @@ def test_sdk_check_refuses_stale_generated_code(sdk_repo):
     assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
 
 
-def test_sdk_major_must_equal_the_contract_version_from_1_0_0(sdk_repo, capsys):
-    # The committed contract version is 1: 0.x is pre-release, 1.x matches, 2.x does not.
+def edit_document(repo, edit):
+    from rhover_connect_tools import codegen, openapi
+
+    path = repo / "openapi/partner.json"
+    doc = json.loads(path.read_text())
+    edit(doc)
+    path.write_text(json.dumps(doc))
+    codegen.write(repo, openapi.load(repo))
+
+
+def sdk(repo, *args):
+    from rhover_connect_tools import sdk as rc_sdk
+
+    return rc_sdk.main(["--repo", str(repo), *args])
+
+
+def release_sdk_1_2_0(repo):
+    release.write_sdk_version(repo, "1.2.0")
+    commit(repo, "1.2.0")
+    assert release.main(["--repo", str(repo), "--target", "sdk", "tag"]) == 0
+    assert "Contract version: 1" in git(repo, "tag", "--list", "--format=%(contents)", "sdk-v1.2.0")
+
+
+def declared_contracts(repo):
+    import tomllib
+
+    js = json.loads((repo / "packages/sdk-js/package.json").read_text())["rhover"]["contractVersion"]
+    py = tomllib.loads((repo / "python/pyproject.toml").read_text())["tool"]["rhover"]["contract-version"]
+    return js, py
+
+
+def test_an_sdk_break_under_the_same_contract_takes_a_major_bump_from_1_x(sdk_repo, capsys):
+    release_sdk_1_2_0(sdk_repo)
+    # A mutation's operationId turns optional: the HTTP contract stays version 1,
+    # but the SDK stops retrying lost answers, which breaks code written against 1.2.0.
+    edit_document(
+        sdk_repo,
+        lambda d: d["paths"]["/v1/agent/operations/request.own.match"]["post"]["requestBody"]["content"][
+            "application/json"
+        ]["schema"]["required"].remove("operationId"),
+    )
     assert json.loads((sdk_repo / "openapi/sdk-surface.json").read_text())["contractVersion"] == "1"
-    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0
-    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "2.0.0"]) == 0
-    commit(sdk_repo, "two")
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "minor"]) == 0
+    commit(sdk_repo, "break the SDK surface")
+    assert sdk(sdk_repo, "compat") == 1
+    assert "need a major version bump from 1.2.0" in capsys.readouterr().out
     assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
-    assert "must have major version 1" in capsys.readouterr().err
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "major"]) == 0
+    commit(sdk_repo, "2.0.0")
+    assert release.sdk_versions(sdk_repo)["packages/sdk-js/package.json"] == "2.0.0"
+    assert sdk(sdk_repo, "compat") == 0
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "tag"]) == 0
+    assert "Contract version: 1" in git(sdk_repo, "tag", "--list", "--format=%(contents)", "sdk-v2.0.0")
+    assert declared_contracts(sdk_repo) == ("1", "1")
+
+
+def test_a_contract_version_change_needs_a_major_bump_from_1_x(sdk_repo, capsys):
+    release_sdk_1_2_0(sdk_repo)
+    edit_document(sdk_repo, lambda d: d["components"]["parameters"]["ContractVersion1"]["schema"].update(const="2"))
+    assert declared_contracts(sdk_repo) == ("2", "2")
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "minor"]) == 0
+    commit(sdk_repo, "contract 2")
+    assert sdk(sdk_repo, "compat") == 1
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
+    assert "contract version 1 -> 2" in capsys.readouterr().err
     assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "tag"]) == 1
-    assert git(sdk_repo, "tag", "--list", "sdk-v*") == ""
-    release.write_sdk_version(sdk_repo, "1.0.0")
-    commit(sdk_repo, "one")
+    assert git(sdk_repo, "tag", "--list", "sdk-v1.3.0") == ""
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "bump", "major"]) == 0
+    commit(sdk_repo, "2.0.0")
+    assert sdk(sdk_repo, "compat") == 0
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0
+
+
+def test_declared_contract_version_must_match_the_documents(sdk_repo):
+    # openapi/partner.json pins Rhover-Contract-Version to "1"; metadata saying "2" is refused.
+    path = sdk_repo / "packages/sdk-js/package.json"
+    path.write_text(path.read_text().replace('"contractVersion": "1"', '"contractVersion": "2"'))
+    assert sdk(sdk_repo, "generate", "--check") == 1
+    assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 1
+    assert sdk(sdk_repo, "generate") == 0
+    assert declared_contracts(sdk_repo) == ("1", "1")
     assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0

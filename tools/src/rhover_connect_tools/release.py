@@ -111,10 +111,10 @@ def write_sdk_version(repo: Path, version: str) -> None:
 def check_sdk(repo: Path) -> tuple[str, str | None]:
     """Return (tag, problem) for HEAD's SDK version, as check() does for the plugin.
 
-    The version files must agree, the generated code must match the
-    documents, from 1.0.0 on the major version must equal the contract
-    version, and breaking changes since the last SDK release need the
-    version bump they call for.
+    The version files must agree, the generated code (including the
+    contract version the package metadata declares) must match the
+    documents, and breaking changes since the last SDK release, a contract
+    version change among them, need the version bump they call for.
     """
     from . import codegen, compat, openapi
     from .sdk import surface_at
@@ -130,10 +130,6 @@ def check_sdk(repo: Path) -> tuple[str, str | None]:
     stale = codegen.stale(repo, openapi.load(repo))
     if stale:
         return "", "generated SDK code is stale: " + ", ".join(str(p) for p in stale)
-    major = parse_version(version)[0]
-    contract = json.loads((repo / codegen.SURFACE_OUT).read_text()).get("contractVersion")
-    if major >= 1 and str(major) != contract:
-        return "", f"SDK {version} must have major version {contract}, the contract version (0.x is pre-release only)"
     tag = SDK_TAG_PREFIX + version
     existing = plugin_tags(repo, SDK_TAG_PREFIX)
     if tag in existing:
@@ -191,8 +187,11 @@ def tag_release(repo: Path, push: bool, target: str = "plugin") -> int:
         skills, _ = discover_skills(repo / "plugin")
         message = f"Rhover Agent Plugin {tag[len(TAG_PREFIX) :]}\n\nSkills: " + ", ".join(s.name for s in skills)
     else:
+        from . import codegen
+
+        contract = json.loads((repo / codegen.SURFACE_OUT).read_text())["contractVersion"]
         message = (
-            f"Rhover SDKs {tag[len(SDK_TAG_PREFIX) :]}\n\n"
+            f"Rhover SDKs {tag[len(SDK_TAG_PREFIX) :]}\n\nContract version: {contract}\n\n"
             "@rhover/sdk (packages/sdk-js) and rhover (python), generated from openapi/. Not published."
         )
     git(repo, "tag", "-a", tag, "-m", message)

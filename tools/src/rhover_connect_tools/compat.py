@@ -148,9 +148,12 @@ def bump_satisfied(base: str, current: str, needed: str) -> bool:
 def required_bump(changes: list[Change], version: str) -> str:
     """The smallest version bump the changes need from ``version``: major, minor, or patch.
 
-    A breaking change, including a contract version change, needs a major bump
-    from 1.0.0 on, where the SDK major version follows the contract version.
-    The 0.x versions are pre-release only and bump the minor version instead.
+    From 1.0.0 on the SDKs follow Semantic Versioning for their own surface: a
+    breaking change needs a major bump, whether it is a contract version change
+    or a break of the SDK surface under the same contract. The SDK major version
+    need not equal the contract version; each release declares the contract it
+    supports. The 0.x versions are pre-release only and bump the minor version
+    instead.
     """
     if breaking(changes):
         return "major" if not version.startswith("0.") else "minor"

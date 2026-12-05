@@ -27,6 +27,11 @@ classifiers = [
 Homepage = "https://github.com/rhoverai/rhover-connect/tree/main/python"
 Repository = "https://github.com/rhoverai/rhover-connect"
 
+# The Rhover API contract version (Rhover-Contract-Version) this release
+# supports. Written by `uv run rc-sdk generate` from openapi/.
+[tool.rhover]
+contract-version = "1"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

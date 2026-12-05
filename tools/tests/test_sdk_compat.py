@@ -130,7 +130,7 @@ def test_bump_satisfied(base, current, needed, ok):
 
 
 def test_a_contract_version_change_needs_a_major_bump_from_1_0_0():
-    # Plan section 2.8: the SDK major version follows the contract version once released (1.0.0 on).
+    # From 1.0.0 on, a contract version change is breaking and needs a major bump (CONTRIBUTING.md, Releasing).
     changes = compat.compare(SURFACE, {**SURFACE, "contractVersion": "2"})
     assert [c.what for c in compat.breaking(changes)] == ["contract version 1 -> 2"]
     assert compat.required_bump(changes, "1.4.0") == "major"

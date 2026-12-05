@@ -14,6 +14,8 @@ COMMIT = "a" * 40
 def repo(tmp_path):
     for rel in ("openapi", "packages/sdk-js/src/generated", "python/src/rhover/_generated"):
         shutil.copytree(REPO / rel, tmp_path / rel)
+    for rel in ("packages/sdk-js/package.json", "python/pyproject.toml"):
+        shutil.copy(REPO / rel, tmp_path / rel)
     return tmp_path
 
 

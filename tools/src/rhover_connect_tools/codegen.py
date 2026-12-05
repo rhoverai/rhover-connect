@@ -45,6 +45,10 @@ from .openapi import (
 TS_OUT = Path("packages/sdk-js/src/generated/operations.ts")
 PY_OUT_DIR = Path("python/src/rhover/_generated")
 SURFACE_OUT = Path("openapi/sdk-surface.json")
+# The package metadata declaring the contract version each SDK release supports.
+JS_PACKAGE = Path("packages/sdk-js/package.json")
+PY_PROJECT = Path("python/pyproject.toml")
+PY_CONTRACT = re.compile(r'^\[tool\.rhover\]\ncontract-version = "[^"\n]*"$', re.MULTILINE)
 TS_IDENT = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
 PY_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Members the hand-written clients define; a namespace root may not shadow one.
@@ -705,6 +709,22 @@ def generate_surface(api: Api) -> str:
     return json.dumps(surface(api), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+def js_package_with_contract(repo: Path, api: Api) -> str:
+    """``packages/sdk-js/package.json`` declaring the contract version as ``rhover.contractVersion``."""
+    package = json.loads((repo / JS_PACKAGE).read_text())
+    package["rhover"] = {"contractVersion": api.contract_version}
+    return json.dumps(package, indent=2, ensure_ascii=False) + "\n"
+
+
+def py_project_with_contract(repo: Path, api: Api) -> str:
+    """``python/pyproject.toml`` declaring the contract version as ``[tool.rhover] contract-version``."""
+    text = (repo / PY_PROJECT).read_text()
+    new, count = PY_CONTRACT.subn(f'[tool.rhover]\ncontract-version = "{api.contract_version}"', text, count=1)
+    if count != 1:
+        raise SchemaError(f'{PY_PROJECT} needs a [tool.rhover] table whose first line is contract-version = "..."')
+    return new
+
+
 # ---------------------------------------------------------------------------
 
 
@@ -722,6 +742,8 @@ def outputs(repo: Path, api: Api) -> dict[Path, str]:
         PY_OUT_DIR / "operations.py": generate_py_operations(repo, api),
         PY_OUT_DIR / "namespaces.py": generate_py_namespaces(repo, api),
         SURFACE_OUT: generate_surface(api),
+        JS_PACKAGE: js_package_with_contract(repo, api),
+        PY_PROJECT: py_project_with_contract(repo, api),
     }
 
 
