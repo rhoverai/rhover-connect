@@ -33,8 +33,9 @@ for (const profession of (await rhover.profession.list()).items) {
   expired token is renewed through your `refresh` and the call repeated once.
 - Typed errors per failure code, safe automatic retries, `paginate`, `follow(next)`, and an `operationId` filled in
   where a change needs a fresh one (`newOperationId()` to choose your own).
-- `webhooks.verify` (also `@rhover/sdk/webhooks`): check a delivery's signature and age, and refuse a repeated id
-  through a pluggable `ReplayStore` (provisional scheme).
+- `webhooks.verify` (also `@rhover/sdk/webhooks`): check a delivery's signature and age, and refuse an id repeated
+  within twice the tolerance through a pluggable `ReplayStore` (provisional scheme); keep handling idempotent for
+  later repeats.
 
 The guide, with every example CI runs: [docs/backend-rest.md](../../docs/backend-rest.md).
 

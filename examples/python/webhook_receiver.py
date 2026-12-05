@@ -1,5 +1,6 @@
-"""Receive Rhover webhooks: verify each delivery before trusting it, and handle each id once.
+"""Receive Rhover webhooks: verify each delivery before trusting it, and skip repeats of one already handled.
 
+verify skips repeats within twice its tolerance (10 minutes); keep handling idempotent for later ones.
 The signing scheme is provisional until Rhover approves design note D-285.
 """
 

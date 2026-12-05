@@ -42,8 +42,9 @@ with Rhover() as rhover:  # reads RHOVER_SECRET_KEY (and RHOVER_BASE_URL for the
   allowed it on Rhover; an expired token is renewed through your `refresh` and the call repeated once.
 - Typed errors per failure code, safe automatic retries, `paginate`, `follow(next)`, an `operationId` filled in where
   a change needs a fresh one (`new_operation_id()` to choose your own), `TypedDict` types in `rhover.types`.
-- `rhover.webhooks.verify`: check a delivery's signature and age, and refuse a repeated id through a pluggable
-  `ReplayStore` (provisional scheme).
+- `rhover.webhooks.verify` / `rhover.webhooks.averify` (asyncio): check a delivery's signature and age, and refuse an
+  id repeated within twice the tolerance through a pluggable `ReplayStore` / `AsyncReplayStore` (provisional scheme);
+  keep handling idempotent for later repeats.
 
 The guide, with every example CI runs: [docs/python.md](https://github.com/rhoverai/rhover-connect/blob/main/docs/python.md).
 

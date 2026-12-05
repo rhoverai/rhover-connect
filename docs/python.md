@@ -260,15 +260,19 @@ default 2) only when that cannot act twice: after `rate_limited` for any operati
 
 `verify` checks the signature and refuses deliveries more than five minutes old or in the future (`tolerance`). It
 also remembers the id of each delivery it accepts, for twice the tolerance, and refuses the same id again
-(`replayed`), in a `ReplayStore`. The default store is this process's memory only; a receiver with more than one
-process, or that restarts, passes a store over shared storage, as this one does with SQLite. Rhover repeats a delivery
-until your endpoint answers 2xx: answer 2xx to `replayed`, and `release` the id when handling an accepted delivery
-fails so the next attempt is accepted.
+(`replayed`), in a `ReplayStore`, so a captured delivery cannot be replayed at any time. The default store is this
+process's memory only; a receiver with more than one process, or that restarts, passes a store over shared storage, as
+this one does with SQLite. Rhover repeats a delivery, with a fresh timestamp, until your endpoint answers 2xx: answer
+2xx to `replayed`, and `release` the id when handling an accepted delivery fails so the next attempt is accepted.
+Deduplication covers only repeats within twice the tolerance (10 minutes by default): if your answer is lost and Rhover
+repeats the delivery later, `verify` accepts it again, so keep your handling idempotent. A store of yours may keep ids
+longer than the `ttl` it receives.
 
 <!-- example: examples/python/webhook_receiver.py -->
 ```python
-"""Receive Rhover webhooks: verify each delivery before trusting it, and handle each id once.
+"""Receive Rhover webhooks: verify each delivery before trusting it, and skip repeats of one already handled.
 
+verify skips repeats within twice its tolerance (10 minutes); keep handling idempotent for later ones.
 The signing scheme is provisional until Rhover approves design note D-285.
 """
 
@@ -333,4 +337,107 @@ class Receiver(BaseHTTPRequestHandler):
 
 
 HTTPServer(("127.0.0.1", int(os.environ.get("PORT", "3000"))), Receiver).serve_forever()
+```
+
+An asyncio receiver (FastAPI, Starlette, or plain `asyncio` as here) awaits `webhooks.averify`: the same checks, with
+an `AsyncReplayStore` whose `claim` and `release` are coroutines, so the store never blocks the event loop. Its default,
+`default_async_replay_store`, is also this process's memory only.
+
+<!-- example: examples/python/webhook_receiver_async.py -->
+```python
+"""Receive Rhover webhooks with asyncio: verify each delivery, and skip repeats of one already handled.
+
+averify skips repeats within twice its tolerance (10 minutes); keep handling idempotent for later ones.
+The signing scheme is provisional until Rhover approves design note D-285.
+"""
+
+import asyncio
+import os
+import sqlite3
+import time
+from contextlib import closing
+from http import HTTPStatus
+
+from rhover import webhooks
+
+SECRET = os.environ["RHOVER_WEBHOOK_SECRET"]  # the endpoint's whsec_... signing secret
+
+
+class SqliteReplayStore:
+    """Accepted delivery ids, in a database every process shares and that survives restarts.
+
+    Each call runs in a worker thread, so the event loop never waits on the database. With an
+    async client, await it directly: in redis.asyncio, claim is SET key 1 NX EX ttl and release is DEL key.
+    """
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        with closing(self.connect()) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS webhook_ids (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
+
+    def connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(self.path, isolation_level=None)
+
+    async def claim(self, id: str, ttl: int) -> bool:
+        def insert() -> bool:
+            now = int(time.time())
+            with closing(self.connect()) as db:
+                db.execute("DELETE FROM webhook_ids WHERE expires_at <= ?", (now,))
+                added = db.execute("INSERT OR IGNORE INTO webhook_ids (id, expires_at) VALUES (?, ?)", (id, now + ttl))
+                return added.rowcount == 1
+
+        return await asyncio.to_thread(insert)
+
+    async def release(self, id: str) -> None:
+        def delete() -> None:
+            with closing(self.connect()) as db:
+                db.execute("DELETE FROM webhook_ids WHERE id = ?", (id,))
+
+        await asyncio.to_thread(delete)
+
+
+replay_store: webhooks.AsyncReplayStore = SqliteReplayStore(
+    os.environ.get("RHOVER_WEBHOOK_DB", "rhover-webhooks.sqlite")
+)
+
+
+async def receive(path: str, headers: dict[str, str], body: bytes) -> int:
+    """The webhook route: in an ASGI app (FastAPI, Starlette), your request handler."""
+    if path != "/webhooks/rhover":
+        return 404
+    try:
+        # The raw body, exactly as received: parsing and re-serializing would break the signature.
+        delivery = await webhooks.averify(body, headers, SECRET, replay_store=replay_store)
+    except webhooks.WebhookVerificationError as refused:
+        # Already accepted: acknowledge it, do nothing again. Otherwise not from Rhover, altered, or too old.
+        return 204 if refused.reason == "replayed" else 400
+    try:
+        print("event", delivery.id, delivery.payload, flush=True)  # ids and coarse states only
+    except Exception:
+        await replay_store.release(delivery.id)  # handling failed: accept Rhover's next attempt
+        return 500
+    return 204
+
+
+async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """A minimal HTTP/1.1 server, one request per connection, so the example needs nothing but the SDK."""
+    with closing(writer):
+        _, path, _ = (await reader.readline()).decode("latin-1").split(" ", 2)
+        headers = {}
+        while (line := await reader.readline()).strip():
+            name, _, value = line.decode("latin-1").partition(":")
+            headers[name.strip().lower()] = value.strip()
+        body = await reader.readexactly(int(headers.get("content-length", "0")))
+        status = await receive(path, headers, body)
+        writer.write(f"HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\nContent-Length: 0\r\n\r\n".encode())
+        await writer.drain()
+
+
+async def main() -> None:
+    server = await asyncio.start_server(serve, "127.0.0.1", int(os.environ.get("PORT", "3000")))
+    async with server:
+        await server.serve_forever()
+
+
+asyncio.run(main())
 ```

@@ -10,18 +10,26 @@ Use the raw request body, exactly the bytes received, and reject a delivery
 whenever ``verify`` raises. Replay protection is built in: ``verify`` refuses
 a delivery whose timestamp is more than ``tolerance`` seconds from now
 (``timestamp_too_old``, ``timestamp_in_future``), and one whose
-``webhook-id`` it has already accepted (``replayed``), using a
-``ReplayStore``.
+``webhook-id`` it has already accepted within twice the tolerance
+(``replayed``), using a ``ReplayStore``. A captured delivery therefore cannot
+be replayed at any time.
 
 The default store, ``default_replay_store``, keeps ids in this process's
 memory only: it forgets them on restart and other processes do not see them.
 With more than one process, or to survive restarts, pass a ``replay_store``
 backed by your database or Redis (see ``ReplayStore``).
 
-Rhover repeats a delivery with the same id until your endpoint answers 2xx.
-So answer 2xx to ``replayed`` (you already accepted it), and if handling an
-accepted delivery fails, ``release`` its id before answering 5xx so the repeat
-is accepted.
+An asyncio receiver uses ``averify`` with an ``AsyncReplayStore`` (default
+``default_async_replay_store``, also this process's memory only): the same
+checks, with ``await`` on the store.
+
+Rhover repeats a delivery with the same id, with a fresh timestamp, until
+your endpoint answers 2xx. Answer 2xx to ``replayed`` (you already accepted
+it), and if handling an accepted delivery fails, ``release`` its id before
+answering 5xx so the repeat is accepted. Deduplication covers only repeats
+within twice the tolerance (10 minutes by default): a later repeat, after an
+answer of yours was lost, is accepted again, so keep your handling idempotent.
+A store of yours may keep ids longer than the ``ttl`` it receives.
 """
 
 from __future__ import annotations
@@ -40,10 +48,14 @@ from . import _scheme
 __all__ = [
     "DEFAULT_TOLERANCE",
     "PROVISIONAL",
+    "AsyncMemoryReplayStore",
+    "AsyncReplayStore",
     "MemoryReplayStore",
     "ReplayStore",
     "WebhookDelivery",
     "WebhookVerificationError",
+    "averify",
+    "default_async_replay_store",
     "default_replay_store",
     "verify",
 ]
@@ -83,13 +95,30 @@ class ReplayStore(Protocol):
     def claim(self, id: str, ttl: int) -> bool:
         """Record ``id`` for ``ttl`` seconds and return True, or False when it is recorded and unexpired.
 
-        ``ttl`` is always at least twice the timestamp tolerance. Must be
+        ``ttl`` is always at least twice the timestamp tolerance; the store may
+        keep the id longer, to refuse Rhover's later repeats too. Must be
         atomic: of two concurrent claims of one id, only one returns True.
         """
         ...
 
     def release(self, id: str) -> None:
         """Forget ``id``, so a repeat of the delivery is accepted again (after handling it failed)."""
+        ...
+
+
+class AsyncReplayStore(Protocol):
+    """A ``ReplayStore`` for ``averify``: the same contract, with ``await``.
+
+    Implement it over an asyncio client of your shared storage (``redis.asyncio``,
+    an async database driver), so claiming an id does not block the event loop.
+    """
+
+    async def claim(self, id: str, ttl: int) -> bool:
+        """As ``ReplayStore.claim``."""
+        ...
+
+    async def release(self, id: str) -> None:
+        """As ``ReplayStore.release``."""
         ...
 
 
@@ -118,8 +147,23 @@ class MemoryReplayStore:
             self._expiry.pop(id, None)
 
 
+class AsyncMemoryReplayStore:
+    """An ``AsyncReplayStore`` in this process's memory: per process only, and forgotten on restart."""
+
+    def __init__(self) -> None:
+        self._store = MemoryReplayStore()
+
+    async def claim(self, id: str, ttl: int) -> bool:
+        return self._store.claim(id, ttl)
+
+    async def release(self, id: str) -> None:
+        self._store.release(id)
+
+
 #: The store ``verify`` uses unless you pass ``replay_store``: this process's memory only.
 default_replay_store: ReplayStore = MemoryReplayStore()
+#: The store ``averify`` uses unless you pass ``replay_store``: this process's memory only.
+default_async_replay_store: AsyncReplayStore = AsyncMemoryReplayStore()
 
 
 @dataclass(frozen=True)
@@ -150,6 +194,37 @@ def verify(
     ``replay_store`` where accepted ids are remembered (default
     ``default_replay_store``, this process only).
     """
+    delivery = _check(payload, headers, secret, tolerance, now)
+    store = default_replay_store if replay_store is None else replay_store
+    if not store.claim(delivery.id, 2 * tolerance):
+        raise _replayed()
+    return delivery
+
+
+async def averify(
+    payload: bytes | str,
+    headers: Mapping[str, str],
+    secret: str,
+    *,
+    tolerance: int = DEFAULT_TOLERANCE,
+    replay_store: AsyncReplayStore | None = None,
+    now: float | None = None,
+) -> WebhookDelivery:
+    """``verify`` for an asyncio receiver: the same checks, with an ``AsyncReplayStore``.
+
+    ``replay_store`` defaults to ``default_async_replay_store``, this process only.
+    """
+    delivery = _check(payload, headers, secret, tolerance, now)
+    store = default_async_replay_store if replay_store is None else replay_store
+    if not await store.claim(delivery.id, 2 * tolerance):
+        raise _replayed()
+    return delivery
+
+
+def _check(
+    payload: bytes | str, headers: Mapping[str, str], secret: str, tolerance: int, now: float | None
+) -> WebhookDelivery:
+    """Every check but the replay store's: headers, secret, timestamp, signature and JSON."""
     body = payload.encode() if isinstance(payload, str) else bytes(payload)
     lower = {k.lower(): v for k, v in headers.items()}
     msg_id = lower.get(_scheme.ID_HEADER)
@@ -175,7 +250,8 @@ def verify(
         parsed = json.loads(body)
     except ValueError:
         raise WebhookVerificationError("invalid_payload", "The signed body is not JSON.") from None
-    store = default_replay_store if replay_store is None else replay_store
-    if not store.claim(msg_id, 2 * tolerance):
-        raise WebhookVerificationError("replayed", "This delivery was already accepted; answer 2xx and skip it.")
     return WebhookDelivery(id=msg_id, timestamp=timestamp, payload=parsed)
+
+
+def _replayed() -> WebhookVerificationError:
+    return WebhookVerificationError("replayed", "This delivery was already accepted; answer 2xx and skip it.")

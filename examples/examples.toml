@@ -74,3 +74,9 @@ path = "examples/python/webhook_receiver.py"
 language = "python"
 kind = "webhook-receiver"
 run = ["python", "{path}"]
+
+[[example]]
+path = "examples/python/webhook_receiver_async.py"
+language = "python"
+kind = "webhook-receiver"
+run = ["python", "{path}"]

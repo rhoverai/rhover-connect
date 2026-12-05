@@ -268,7 +268,8 @@ over shared storage, as this one does with SQLite:
 
 <!-- example: examples/backend-rest/webhook-receiver.ts -->
 ```ts
-// Receive Rhover webhooks: verify each delivery before trusting it, and handle each id once.
+// Receive Rhover webhooks: verify each delivery before trusting it, and skip repeats of one already handled.
+// verify skips repeats within twice its tolerance (10 minutes); keep handling idempotent for later ones.
 // The signing scheme is provisional until Rhover approves design note D-285.
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
@@ -324,6 +325,8 @@ createServer(async (req, res) => {
 ```
 
 `verify` refuses deliveries more than five minutes old or in the future (`toleranceSeconds`), and remembers ids for
-twice that, so a recorded delivery cannot be replayed at any time. Rhover repeats a delivery until your endpoint
-answers 2xx: answer 2xx to `replayed`, and `release` the id when handling an accepted delivery fails so the next
-attempt is accepted.
+twice that, so a captured delivery cannot be replayed at any time. Rhover repeats a delivery, with a fresh timestamp,
+until your endpoint answers 2xx: answer 2xx to `replayed`, and `release` the id when handling an accepted delivery
+fails so the next attempt is accepted. Deduplication covers only repeats within twice the tolerance (10 minutes by
+default): if your answer is lost and Rhover repeats the delivery later, `verify` accepts it again, so keep your
+handling idempotent. A store of yours may keep ids longer than the `ttlSeconds` it receives.

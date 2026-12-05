@@ -1,5 +1,7 @@
+import asyncio
 import json
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -13,8 +15,22 @@ VECTORS: list[dict[str, Any]] = FIXTURE["vectors"]
 
 @pytest.fixture(autouse=True)
 def fresh_default_store(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each test starts with an empty default store, as a freshly started receiver does."""
+    """Each test starts with empty default stores, as a freshly started receiver does."""
     monkeypatch.setattr(webhooks, "default_replay_store", webhooks.MemoryReplayStore())
+    monkeypatch.setattr(webhooks, "default_async_replay_store", webhooks.AsyncMemoryReplayStore())
+
+
+def averify(*args: Any, **kwargs: Any) -> webhooks.WebhookDelivery:
+    return asyncio.run(webhooks.averify(*args, **kwargs))
+
+
+Verify = Callable[..., webhooks.WebhookDelivery]
+
+
+@pytest.fixture(params=["verify", "averify"])
+def verify(request: pytest.FixtureRequest) -> Verify:
+    """Each check runs through both entry points: the synchronous one and the asyncio one."""
+    return webhooks.verify if request.param == "verify" else averify
 
 
 def headers(v: dict[str, Any]) -> dict[str, str]:
@@ -27,14 +43,14 @@ def test_the_fixture_names_the_scheme_the_sdk_implements() -> None:
 
 
 @pytest.mark.parametrize("v", VECTORS, ids=[v["name"] for v in VECTORS])
-def test_fixed_vectors(v: dict[str, Any]) -> None:
+def test_fixed_vectors(v: dict[str, Any], verify: Verify) -> None:
     if v["valid"]:
-        delivery = webhooks.verify(v["payload"], headers(v), v["secret"], now=v["timestamp"])
+        delivery = verify(v["payload"], headers(v), v["secret"], now=v["timestamp"])
         assert (delivery.id, delivery.timestamp) == (v["id"], v["timestamp"])
         assert delivery.payload == json.loads(v["payload"])
     else:
         with pytest.raises(webhooks.WebhookVerificationError) as info:
-            webhooks.verify(v["payload"], headers(v), v["secret"], now=v["timestamp"])
+            verify(v["payload"], headers(v), v["secret"], now=v["timestamp"])
         assert info.value.reason == "invalid_signature"
 
 
@@ -48,22 +64,22 @@ def test_signing_reproduces_the_vectors() -> None:
 V = VECTORS[1]
 
 
-def test_headers_in_any_case_and_bytes() -> None:
+def test_headers_in_any_case_and_bytes(verify: Verify) -> None:
     upper = {k.upper(): val for k, val in headers(V).items()}
-    assert webhooks.verify(V["payload"].encode(), upper, V["secret"], now=V["timestamp"] + 10).id == V["id"]
+    assert verify(V["payload"].encode(), upper, V["secret"], now=V["timestamp"] + 10).id == V["id"]
 
 
 @pytest.mark.parametrize(
     ("now", "reason"), [(V["timestamp"] + 301, "timestamp_too_old"), (V["timestamp"] - 301, "timestamp_in_future")]
 )
-def test_replays_and_future_timestamps(now: int, reason: str) -> None:
+def test_replays_and_future_timestamps(now: int, reason: str, verify: Verify) -> None:
     with pytest.raises(webhooks.WebhookVerificationError) as info:
-        webhooks.verify(V["payload"], headers(V), V["secret"], now=now)
+        verify(V["payload"], headers(V), V["secret"], now=now)
     assert info.value.reason == reason
 
 
-def test_tolerance() -> None:
-    delivery = webhooks.verify(V["payload"], headers(V), V["secret"], now=V["timestamp"] + 900, tolerance=1000)
+def test_tolerance(verify: Verify) -> None:
+    delivery = verify(V["payload"], headers(V), V["secret"], now=V["timestamp"] + 900, tolerance=1000)
     assert delivery.id == V["id"]
 
 
@@ -82,28 +98,28 @@ def test_tolerance() -> None:
         ({"webhook-signature": "v1,!!!"}, V["secret"], "invalid_signature"),
     ],
 )
-def test_refusals(change: dict[str, Any], secret: str, reason: str) -> None:
+def test_refusals(change: dict[str, Any], secret: str, reason: str, verify: Verify) -> None:
     h = {k: val for k, val in {**headers(V), **change}.items() if val is not None}
     with pytest.raises(webhooks.WebhookVerificationError) as info:
-        webhooks.verify(V["payload"], h, secret, now=V["timestamp"])
+        verify(V["payload"], h, secret, now=V["timestamp"])
     assert info.value.reason == reason
 
 
-def test_a_signed_body_that_is_not_json() -> None:
+def test_a_signed_body_that_is_not_json(verify: Verify) -> None:
     key = _scheme.secret_key(V["secret"])
     sig = _scheme.signature(key, "evt_x", V["timestamp"], b"not json")
     h = {"webhook-id": "evt_x", "webhook-timestamp": str(V["timestamp"]), "webhook-signature": sig}
     with pytest.raises(webhooks.WebhookVerificationError) as info:
-        webhooks.verify(b"not json", h, V["secret"], now=V["timestamp"])
+        verify(b"not json", h, V["secret"], now=V["timestamp"])
     assert info.value.reason == "invalid_payload"
 
 
-def test_a_repeated_id_is_refused_as_replayed() -> None:
-    first = webhooks.verify(V["payload"], headers(V), V["secret"], now=V["timestamp"])
+def test_a_repeated_id_is_refused_as_replayed(verify: Verify) -> None:
+    first = verify(V["payload"], headers(V), V["secret"], now=V["timestamp"])
     assert first.id == V["id"]
     # The identical delivery captured and sent again, still inside the timestamp window.
     with pytest.raises(webhooks.WebhookVerificationError) as info:
-        webhooks.verify(V["payload"], headers(V), V["secret"], now=V["timestamp"] + 60)
+        verify(V["payload"], headers(V), V["secret"], now=V["timestamp"] + 60)
     assert info.value.reason == "replayed"
 
 
@@ -164,3 +180,60 @@ def test_concurrent_claims_of_one_id_accept_one() -> None:
     for t in threads:
         t.join()
     assert sorted(results) == [False] * 7 + [True]
+
+
+def test_averify_release_lets_a_repeat_through_after_handling_failed() -> None:
+    async def run() -> str:
+        store = webhooks.AsyncMemoryReplayStore()
+        await webhooks.averify(V["payload"], headers(V), V["secret"], now=V["timestamp"], replay_store=store)
+        with pytest.raises(webhooks.WebhookVerificationError) as info:
+            await webhooks.averify(V["payload"], headers(V), V["secret"], now=V["timestamp"], replay_store=store)
+        assert info.value.reason == "replayed"
+        await store.release(V["id"])
+        again = await webhooks.averify(V["payload"], headers(V), V["secret"], now=V["timestamp"], replay_store=store)
+        return again.id
+
+    assert asyncio.run(run()) == V["id"]
+
+
+def test_averify_awaits_its_store_only_for_authentic_current_deliveries() -> None:
+    class AsyncRecording:
+        def __init__(self) -> None:
+            self.claims: list[tuple[str, int]] = []
+
+        async def claim(self, id: str, ttl: int) -> bool:
+            await asyncio.sleep(0)  # a real async store yields to the event loop here
+            self.claims.append((id, ttl))
+            return len(self.claims) == 1
+
+        async def release(self, id: str) -> None:
+            raise AssertionError("averify never releases")
+
+    async def run() -> AsyncRecording:
+        store = AsyncRecording()
+        forged = {**headers(V), "webhook-signature": "v1," + "A" * 44}
+        with pytest.raises(webhooks.WebhookVerificationError):
+            await webhooks.averify(V["payload"], forged, V["secret"], now=V["timestamp"], replay_store=store)
+        with pytest.raises(webhooks.WebhookVerificationError):
+            await webhooks.averify(V["payload"], headers(V), V["secret"], now=V["timestamp"] + 301, replay_store=store)
+        assert store.claims == []
+        delivery = await webhooks.averify(
+            V["payload"], headers(V), V["secret"], now=V["timestamp"], tolerance=120, replay_store=store
+        )
+        assert delivery.id == V["id"]
+        with pytest.raises(webhooks.WebhookVerificationError) as info:
+            await webhooks.averify(
+                V["payload"], headers(V), V["secret"], now=V["timestamp"], tolerance=120, replay_store=store
+            )
+        assert info.value.reason == "replayed"
+        return store
+
+    assert asyncio.run(run()).claims == [(V["id"], 240), (V["id"], 240)]
+
+
+def test_concurrent_async_claims_of_one_id_accept_one() -> None:
+    async def run() -> list[bool]:
+        store = webhooks.AsyncMemoryReplayStore()
+        return list(await asyncio.gather(*(store.claim("evt_race", 600) for _ in range(8))))
+
+    assert sorted(asyncio.run(run())) == [False] * 7 + [True]

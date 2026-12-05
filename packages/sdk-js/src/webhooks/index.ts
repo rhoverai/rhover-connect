@@ -11,17 +11,22 @@
  * delivery whenever `verify` throws. Replay protection is built in: `verify`
  * refuses a delivery whose timestamp is more than `toleranceSeconds` from now
  * (`timestamp_too_old`, `timestamp_in_future`), and one whose `webhook-id` it
- * has already accepted (`replayed`), using a `ReplayStore`.
+ * has already accepted within twice the tolerance (`replayed`), using a
+ * `ReplayStore`. A captured delivery therefore cannot be replayed at any time.
  *
  * The default store, `defaultReplayStore`, keeps ids in this process's memory
  * only: it forgets them on restart and other processes do not see them. With
  * more than one process, or to survive restarts, pass a `replayStore` backed
  * by your database or Redis (see `ReplayStore`).
  *
- * Rhover repeats a delivery with the same id until your endpoint answers 2xx.
- * So answer 2xx to `replayed` (you already accepted it), and if handling an
- * accepted delivery fails, `release` its id before answering 5xx so the
- * repeat is accepted.
+ * Rhover repeats a delivery with the same id, with a fresh timestamp, until
+ * your endpoint answers 2xx. Answer 2xx to `replayed` (you already accepted
+ * it), and if handling an accepted delivery fails, `release` its id before
+ * answering 5xx so the repeat is accepted. Deduplication covers only repeats
+ * within twice the tolerance (10 minutes by default): a later repeat, after an
+ * answer of yours was lost, is accepted again, so keep your handling
+ * idempotent. A store of yours may keep ids longer than the `ttlSeconds` it
+ * receives.
  */
 
 import { RhoverError } from "../errors.js";
@@ -65,9 +70,10 @@ export class WebhookVerificationError extends RhoverError {
 export interface ReplayStore {
   /**
    * Record `id` for `ttlSeconds` (always at least twice the timestamp
-   * tolerance) and return true, or return false when it is already recorded
-   * and has not expired. Must be atomic: of two concurrent claims of one id,
-   * only one returns true.
+   * tolerance; the store may keep it longer, to refuse Rhover's later repeats
+   * too) and return true, or return false when it is already recorded and has
+   * not expired. Must be atomic: of two concurrent claims of one id, only one
+   * returns true.
    */
   claim(id: string, ttlSeconds: number): boolean | Promise<boolean>;
   /** Forget `id`, so a repeat of the delivery is accepted again (after handling it failed). */

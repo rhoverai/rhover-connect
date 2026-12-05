@@ -7,8 +7,8 @@
   through Rhover sign-in, renewed through your ``refresh`` function.
 - ``RhoverOAuth`` / ``AsyncRhoverOAuth``: sign the person in (discovery, PKCE,
   code exchange, refresh).
-- ``rhover.webhooks.verify``: check a webhook delivery, with replay protection
-  (provisional scheme).
+- ``rhover.webhooks.verify`` / ``rhover.webhooks.averify``: check a webhook
+  delivery, with replay protection (provisional scheme).
 - ``rhover.types``: the input and output ``TypedDict`` of every operation.
 """
 
