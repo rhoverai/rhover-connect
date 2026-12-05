@@ -735,6 +735,8 @@ class MockServer:
                     return
                 with server.lock:
                     page = server.embed.start_page(self.path)
+                    if page is not None:
+                        server.record(self.path, {k.lower(): v for k, v in self.headers.items()}, b"", method="GET")
                 if page is not None:
                     self.send(*page)
                     return

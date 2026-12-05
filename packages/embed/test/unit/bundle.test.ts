@@ -1,5 +1,6 @@
-// The built files (run `npm run build` first): what the hosted script may and
-// may not contain, and that the package is safe to import on a server.
+// The built files (run `npm run build` first): the hosted script's size and
+// version banner, and that the package is safe to import on a server. What
+// the script does in a page is tested in Chrome (test/browser).
 import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -15,41 +16,6 @@ describe.runIf(existsSync(script))("the hosted script", () => {
     expect(gzipSync(readFileSync(script), { level: 9 }).length).toBeLessThanOrEqual(8 * 1024);
     expect(text.startsWith(`/*! Rhover embed ${VERSION} |`)).toBe(true);
     expect(text).toContain(`"${VERSION}"`);
-  });
-
-  it("uses no HTML injection, storage, tracking or other network channel", () => {
-    const forbidden = [
-      "innerHTML",
-      "outerHTML",
-      "insertAdjacentHTML",
-      "document.write",
-      "eval(",
-      "Function(",
-      "cookie",
-      "localStorage",
-      "sessionStorage",
-      "indexedDB",
-      "caches.",
-      "sendBeacon",
-      "XMLHttpRequest",
-      "WebSocket",
-      "EventSource",
-      "importScripts",
-      "postMessage",
-      'createElement("script',
-      'createElement("iframe',
-      'createElement("img',
-      "<style",
-      ".style.",
-      'setAttribute("style',
-      'mode:"open"',
-    ];
-    for (const word of forbidden) expect(text, word).not.toContain(word);
-  });
-
-  it("names no address but Rhover's production API", () => {
-    const urls = new Set(text.match(/https?:\/\/[^"'`\s)]+/g) ?? []);
-    expect([...urls]).toEqual(["https://mcp.rhover.ai"]);
   });
 });
 

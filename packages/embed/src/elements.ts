@@ -152,7 +152,9 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
     /**
      * Start: open a blank tab synchronously in the click, cut its opener,
      * create the handoff, then send the tab to Rhover's start page. Only when
-     * no tab could be opened does this page itself go there.
+     * no tab could be opened does this page itself go there. Either way the
+     * start page gets no referrer, whatever this page's referrer policy is.
+     * `rhover:open` is sent only when Rhover was actually opened.
      */
     protected async start(settings: Settings, pick: Preselection): Promise<void> {
       if (this.#busy) return;
@@ -169,11 +171,9 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
       }
       try {
         const url = await createHandoff(settings, pick);
-        if (tab) {
-          if (!tab.closed) tab.location.href = url;
-        } else {
-          window.location.assign(url);
-        }
+        const target = tab ?? window;
+        if (target.closed) return;
+        go(target, url);
         this.dispatchEvent(new CustomEvent("rhover:open", { bubbles: true }));
       } catch (error) {
         tab?.close();
@@ -302,6 +302,14 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
   }
 
   return { "rhover-button": RhoverButton, "rhover-help-picker": RhoverHelpPicker, "rhover-suggest": RhoverSuggest };
+}
+
+/** Navigate `target` to `url` through a link of its own document marked `noreferrer`. */
+function go(target: Window, url: string): void {
+  const link = target.document.createElement("a");
+  link.href = url;
+  link.rel = "noreferrer";
+  link.click();
 }
 
 function fill(select: HTMLElement, items: readonly Item[], prompt: string, chosen: string | undefined): void {

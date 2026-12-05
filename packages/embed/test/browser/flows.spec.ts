@@ -1,5 +1,6 @@
 // What a visitor does with each example, in real Chrome, against the local mocks.
 
+import type { Page } from "@playwright/test";
 import { ctx, expect, fault, madePage, openShadowRoots, received, SCRIPT_TAG, shadowText, test } from "./fixtures.js";
 import { configure, makeKey, PROFESSIONAL_LINK, VERSION } from "./harness.mjs";
 
@@ -158,6 +159,69 @@ test("when no tab can be opened, this tab goes to Rhover", async ({ page }) => {
   await page.getByRole("button", { name: "Talk to a trademark lawyer" }).click();
   await page.waitForURL(START);
   expect(page.url().startsWith(`${ctx.sandbox}/start/`)).toBe(true);
+});
+
+// The host page's address, with a path and a query a site might put personal details in.
+const REVEALING = "/html/partner.html?order=123&email=visitor%40example.com";
+
+/**
+ * The Referer each request to the mock's start page arrived with, by path. A
+ * request the host page starts itself comes first: under the host's
+ * unsafe-url policy it carries the full address, so the page does reveal it.
+ */
+async function startReferers(page: Page): Promise<Map<string, string | undefined>> {
+  const control = `/start/hof_${"0".repeat(43)}`;
+  await page.evaluate((url) => fetch(url, { mode: "no-cors" }).then(() => undefined), `${ctx.sandbox}${control}`);
+  const referers = new Map((await received(ctx.sandbox, "/start/")).map((r) => [r.path, r.headers.referer]));
+  expect(referers.get(control)).toBe(`${ctx.host}${REVEALING}`);
+  return referers;
+}
+
+test("Rhover's start page in a new tab gets no referrer from the host page", async ({ page }) => {
+  await page.goto(`${ctx.host}${REVEALING}`);
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Talk to a trademark lawyer" }).click();
+  const tab = await popup;
+  await tab.waitForURL(START);
+  expect(await tab.evaluate(() => document.referrer)).toBe("");
+  const referers = await startReferers(page);
+  const path = new URL(tab.url()).pathname;
+  expect(referers.has(path)).toBe(true);
+  expect(referers.get(path)).toBeUndefined();
+});
+
+test("Rhover's start page in this tab gets no referrer from the host page", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
+  await page.goto(`${ctx.host}${REVEALING}`);
+  const referers = await startReferers(page);
+  expect(referers.size).toBe(1);
+  await page.getByRole("button", { name: "Talk to a trademark lawyer" }).click();
+  await page.waitForURL(START);
+  expect(context.pages()).toHaveLength(1);
+  expect(await page.evaluate(() => document.referrer)).toBe("");
+  const [start] = (await received(ctx.sandbox, "/start/")).filter((r) => r.path === new URL(page.url()).pathname);
+  expect(start).toBeDefined();
+  expect(start?.headers).not.toHaveProperty("referer");
+});
+
+test("closing the new tab before Rhover answers opens nothing and reports no opening", async ({ page, context }) => {
+  await fault(ctx.sandbox, "handoffs", { delaySeconds: 1 });
+  await page.goto(`${ctx.host}/html/partner.html`);
+  const button = page.getByRole("button", { name: "Talk to a trademark lawyer" });
+  const popup = page.waitForEvent("popup");
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/embed/handoffs") && r.request().method() === "POST",
+  );
+  await button.click();
+  await (await popup).close();
+  await answered;
+  await expect(button).not.toHaveAttribute("aria-disabled");
+  expect(context.pages()).toEqual([page]);
+  expect(page.url()).toBe(`${ctx.host}/html/partner.html`);
+  await expect(page.locator("#rhover-status")).toHaveText("");
+  expect(await received(ctx.sandbox, "/start/")).toEqual([]);
 });
 
 test("a secret key is refused before anything is shown or sent", async ({ page }) => {

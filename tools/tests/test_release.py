@@ -316,6 +316,19 @@ def test_an_untagged_version_must_be_what_the_sources_build(embed_repo):
     assert problem is not None and "npm run build" in problem
 
 
+def test_a_tagged_version_must_still_be_what_the_sources_build(embed_repo):
+    repo, version = embed_repo
+    git(repo, "tag", "-a", f"embed-v{version}", "-m", "x")
+    assert release.check_embed(repo) == (f"embed-v{version}", None)
+    built = repo / release.EMBED_BUILT
+    built.write_bytes(built.read_bytes() + b"//changed")
+    _, problem = release.check_embed(repo)
+    assert problem == f"the sources changed since embed-v{version}: bump the version"
+    built.unlink()
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "npm run build" in problem
+
+
 def test_shown_script_tags_must_name_the_current_version_and_hash(embed_repo):
     repo, version = embed_repo
     doc = repo / "docs/embed.md"

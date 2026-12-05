@@ -5,7 +5,8 @@
 // - Rhover's website, serving the built script at its versioned address with
 //   the headers rhover-web serves it with, on localhost;
 // - the host site, serving examples/embed/ with a strict Content Security
-//   Policy, on another localhost port.
+//   Policy and the most revealing referrer policy (unsafe-url), on another
+//   localhost port.
 //
 // Three different origins, as in production: the host page loads the script
 // from the website and the script calls only the API.
@@ -140,6 +141,7 @@ function serveExample(req, res, ctx) {
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": url.searchParams.get("csp") ?? policy,
+      "Referrer-Policy": "unsafe-url",
     });
     res.end(fill(url.searchParams.get("html") ?? "", ctx));
     return;
@@ -156,7 +158,7 @@ function serveExample(req, res, ctx) {
     res.writeHead(404).end();
     return;
   }
-  res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": policy, "Referrer-Policy": "same-origin" });
+  res.writeHead(200, { "Content-Type": type, "Content-Security-Policy": policy, "Referrer-Policy": "unsafe-url" });
   res.end(type.startsWith("text/html") ? fill(readFileSync(file, "utf8"), ctx) : readFileSync(file));
 }
 

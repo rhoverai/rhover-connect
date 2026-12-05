@@ -65,6 +65,52 @@ test("nothing is kept in the browser: no cookie, no storage", async ({ page, con
   expect(await context.cookies()).toEqual([]);
 });
 
+test("a full click flow touches no storage, cookie, beacon or other network channel", async ({ page }) => {
+  await openShadowRoots(page);
+  await page.addInitScript(() => {
+    const touched: string[] = [];
+    (window as unknown as { __touched: string[] }).__touched = touched;
+    const watch = (start: object, name: string) => {
+      let owner: object | null = start;
+      while (owner && !Object.getOwnPropertyDescriptor(owner, name)) owner = Object.getPrototypeOf(owner);
+      const original = owner && Object.getOwnPropertyDescriptor(owner, name);
+      if (!owner || !original) throw new Error(`${name} not found`);
+      Object.defineProperty(owner, name, {
+        configurable: true,
+        enumerable: original.enumerable ?? false,
+        get() {
+          touched.push(name);
+          return original.get ? original.get.call(this) : original.value;
+        },
+        set(value) {
+          touched.push(name);
+          original.set?.call(this, value);
+        },
+      });
+    };
+    for (const name of ["localStorage", "sessionStorage", "indexedDB", "caches"]) watch(window, name);
+    for (const name of ["XMLHttpRequest", "WebSocket", "EventSource"]) watch(window, name);
+    watch(document, "cookie");
+    watch(navigator, "sendBeacon");
+  });
+  await page.goto(madePage(ALL_ELEMENTS, strictPolicy()));
+  const picker = page.getByRole("combobox", { name: "What do you need help with?" });
+  await expect(picker).toBeEnabled();
+  await expect(page.getByText("Need help with trademark registration?")).toBeVisible();
+  const clicks = [
+    page.getByRole("button", { name: "Request an introduction on Rhover" }).first(),
+    page.getByRole("button", { name: "Continue on Rhover" }),
+    page.getByRole("button", { name: "Request an introduction on Rhover" }).last(),
+  ];
+  await picker.selectOption("trademark_registration");
+  for (const button of clicks) {
+    const popup = page.waitForEvent("popup");
+    await button.click();
+    await (await popup).waitForURL(/\/start\/hof_/);
+  }
+  expect(await page.evaluate(() => (window as unknown as { __touched: string[] }).__touched)).toEqual([]);
+});
+
 test("the script runs only with its integrity hash", async ({ page }) => {
   const wrong = `sha384-${"A".repeat(64)}`;
   await page.goto(

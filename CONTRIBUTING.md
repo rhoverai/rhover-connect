@@ -115,8 +115,9 @@ Rules that keep the components honest:
 - A widget only starts a request on Rhover: it never lists, ranks or shows a lawyer, and sends only the publishable key
   (or a Website link's public reference), its version and catalog ids. It refuses a secret key.
 - No cookies, storage, tracking, third-party requests, `innerHTML`, inline styles or `eval`: the script must keep
-  working under the strictest Content Security Policy with Trusted Types (`csp.spec.ts`), and `bundle.test.ts` scans the
-  built file.
+  working under the strictest Content Security Policy with Trusted Types, and a full click flow must touch no storage,
+  cookie, beacon, `XMLHttpRequest`, `WebSocket` or `EventSource` (`csp.spec.ts`, in Chrome).
+- Rhover's start page gets no referrer, whatever the host page's referrer policy is (`flows.spec.ts`).
 - The hosted script stays under its size budget (`BUDGET_GZIP_BYTES` in `packages/embed/scripts/bundle.mjs`).
 - Example pages and documentation show the script's tag with the current version and its integrity hash;
   `rc-release --target embed build` rewrites them, and the release check fails when one is stale.

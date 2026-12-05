@@ -33,7 +33,7 @@ and you see it only as monthly counts. It changes neither the price nor which la
 
 <!-- example: examples/embed/html/quickstart-snippet.html -->
 ```html
-<script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-GfjFuT4ElgjgQr+TGpOABFf9I2CbrtcFVgIuf6lBlAfOe4lk8wycfzomK+3g8JXH" crossorigin="anonymous"></script>
+<script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-+IYe1IEuUY6UVKMDetUlH+ifTXx56Bl6mh8BRYhAaxTeq/kQKj4NTveLNvfULVdN" crossorigin="anonymous"></script>
 <rhover-button publishable-key="YOUR_PUBLISHABLE_KEY" api-origin="YOUR_SANDBOX_API_ORIGIN"></rhover-button>
 ```
 
@@ -77,7 +77,7 @@ withdraws it on its API (the elements then report `rhover:error`) without touchi
     <title>Example Shop: protect your brand</title>
     <link rel="stylesheet" href="site.css">
     <link rel="stylesheet" href="partner.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-GfjFuT4ElgjgQr+TGpOABFf9I2CbrtcFVgIuf6lBlAfOe4lk8wycfzomK+3g8JXH" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-+IYe1IEuUY6UVKMDetUlH+ifTXx56Bl6mh8BRYhAaxTeq/kQKj4NTveLNvfULVdN" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>
@@ -109,7 +109,7 @@ continues the same way. It chooses a kind of help, never a lawyer.
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Example Shop: legal help</title>
     <link rel="stylesheet" href="site.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-GfjFuT4ElgjgQr+TGpOABFf9I2CbrtcFVgIuf6lBlAfOe4lk8wycfzomK+3g8JXH" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-+IYe1IEuUY6UVKMDetUlH+ifTXx56Bl6mh8BRYhAaxTeq/kQKj4NTveLNvfULVdN" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>
@@ -136,7 +136,7 @@ nothing, so it never pushes a lawyer where none is needed.
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Example Blog: naming your bakery</title>
     <link rel="stylesheet" href="site.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-GfjFuT4ElgjgQr+TGpOABFf9I2CbrtcFVgIuf6lBlAfOe4lk8wycfzomK+3g8JXH" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-+IYe1IEuUY6UVKMDetUlH+ifTXx56Bl6mh8BRYhAaxTeq/kQKj4NTveLNvfULVdN" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>
@@ -183,7 +183,7 @@ link names. It is priced like the same request made on Rhover.
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Avery Example, trademark lawyer</title>
     <link rel="stylesheet" href="site.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-GfjFuT4ElgjgQr+TGpOABFf9I2CbrtcFVgIuf6lBlAfOe4lk8wycfzomK+3g8JXH" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-+IYe1IEuUY6UVKMDetUlH+ifTXx56Bl6mh8BRYhAaxTeq/kQKj4NTveLNvfULVdN" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>

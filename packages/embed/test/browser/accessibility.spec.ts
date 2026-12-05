@@ -38,6 +38,20 @@ async function ready(page: Page, path: string): Promise<void> {
   }
 }
 
+/** WCAG 2 relative luminance of a computed `rgb(...)` color. */
+function luminance(color: string): number {
+  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map((v) => {
+    const c = Number(v) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 async function axe(page: Page): Promise<string[]> {
   const result = await new AxeBuilder({ page }).withTags(WCAG).analyze();
   return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
@@ -66,61 +80,81 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("the screen reader hears a named button, its new-tab note and announced errors", async ({ page }) => {
-  await ready(page, "html/help-picker.html");
-  const cdp = await page.context().newCDPSession(page);
-  const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as {
-    nodes: { role?: { value: string }; name?: { value: string }; description?: { value: string }; ignored: boolean }[];
-  };
-  const visible = nodes.filter((n) => !n.ignored);
-  const button = visible.find((n) => n.role?.value === "button");
-  expect(button?.name?.value).toBe("Continue on Rhover");
-  expect(button?.description?.value).toBe("Opens Rhover in a new tab");
-  const combos = visible.filter((n) => n.role?.value === "combobox").map((n) => n.name?.value);
-  expect(combos).toEqual(["What do you need help with?", "Where? (optional)"]);
-  // Nothing is announced as invalid before the person tries to continue.
-  await expect(page.getByRole("combobox", { name: "What do you need help with?" })).not.toHaveAttribute(
-    "aria-invalid",
-    "true",
-  );
-  expect(
-    await page
-      .getByRole("combobox")
-      .first()
-      .evaluate((e) => (e as HTMLSelectElement).validity.valid),
-  ).toBe(true);
-  expect(visible.some((n) => n.role?.value === "status")).toBe(true);
-  expect(visible.some((n) => n.role?.value === "StaticText" && n.name?.value === "via Rhover")).toBe(true);
-});
+for (const scheme of ["light", "dark"] as const) {
+  test(`the screen reader hears a named button, its new-tab note and announced errors (${scheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await ready(page, "html/help-picker.html");
+    const cdp = await page.context().newCDPSession(page);
+    const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as {
+      nodes: {
+        role?: { value: string };
+        name?: { value: string };
+        description?: { value: string };
+        ignored: boolean;
+      }[];
+    };
+    const visible = nodes.filter((n) => !n.ignored);
+    const button = visible.find((n) => n.role?.value === "button");
+    expect(button?.name?.value).toBe("Continue on Rhover");
+    expect(button?.description?.value).toBe("Opens Rhover in a new tab");
+    const combos = visible.filter((n) => n.role?.value === "combobox").map((n) => n.name?.value);
+    expect(combos).toEqual(["What do you need help with?", "Where? (optional)"]);
+    // Nothing is announced as invalid before the person tries to continue.
+    await expect(page.getByRole("combobox", { name: "What do you need help with?" })).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      await page
+        .getByRole("combobox")
+        .first()
+        .evaluate((e) => (e as HTMLSelectElement).validity.valid),
+    ).toBe(true);
+    expect(visible.some((n) => n.role?.value === "status")).toBe(true);
+    expect(visible.some((n) => n.role?.value === "StaticText" && n.name?.value === "via Rhover")).toBe(true);
+  });
 
-test("keyboard only: Tab reaches each control in order with a visible focus ring, Enter and Space start", async ({
-  page,
-}) => {
-  await ready(page, "html/help-picker.html");
-  const focused = () =>
-    page.evaluate(() => {
-      const active = document.activeElement?.shadowRoot?.activeElement ?? document.activeElement;
-      return active ? `${active.tagName.toLowerCase()}#${active.id}` : "";
-    });
-  await page.keyboard.press("Tab");
-  expect(await focused()).toBe("select#rhover-area");
-  await page.keyboard.press("Tab");
-  expect(await focused()).toBe("select#rhover-where");
-  await page.keyboard.press("Tab");
-  expect(await focused()).toBe("button#");
-  const ring = await shadowStyle(page, "rhover-help-picker", "button", ["outline-style", "outline-width"]);
-  expect(ring).toEqual({ "outline-style": "solid", "outline-width": "3px" });
-  await page.getByRole("combobox", { name: "What do you need help with?" }).selectOption("trademark_registration");
-  await page.getByRole("button").focus();
-  const popup = page.waitForEvent("popup");
-  await page.keyboard.press("Space");
-  await (await popup).close();
-  await ready(page, "html/partner.html");
-  await page.keyboard.press("Tab");
-  const again = page.waitForEvent("popup");
-  await page.keyboard.press("Enter");
-  await (await again).waitForURL(/\/start\//);
-});
+  test(`keyboard only: Tab reaches each control in order with a visible focus ring, Enter and Space start (${scheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await ready(page, "html/help-picker.html");
+    const focused = () =>
+      page.evaluate(() => {
+        const active = document.activeElement?.shadowRoot?.activeElement ?? document.activeElement;
+        return active ? `${active.tagName.toLowerCase()}#${active.id}` : "";
+      });
+    await page.keyboard.press("Tab");
+    expect(await focused()).toBe("select#rhover-area");
+    await page.keyboard.press("Tab");
+    expect(await focused()).toBe("select#rhover-where");
+    await page.keyboard.press("Tab");
+    expect(await focused()).toBe("button#");
+    const ring = await shadowStyle(page, "rhover-help-picker", "button", [
+      "outline-style",
+      "outline-width",
+      "outline-color",
+    ]);
+    expect(ring).toMatchObject({ "outline-style": "solid", "outline-width": "3px" });
+    // The ring sits on the panel, whose background follows the visitor's scheme; WCAG 1.4.11 asks 3:1 against it.
+    const panel =
+      (await shadowStyle(page, "rhover-help-picker", ".panel", ["background-color"]))?.["background-color"] ?? "";
+    expect(luminance(panel) < 0.2).toBe(scheme === "dark");
+    expect(contrast(ring?.["outline-color"] ?? "", panel)).toBeGreaterThanOrEqual(3);
+    await page.getByRole("combobox", { name: "What do you need help with?" }).selectOption("trademark_registration");
+    await page.getByRole("button").focus();
+    const popup = page.waitForEvent("popup");
+    await page.keyboard.press("Space");
+    await (await popup).close();
+    await ready(page, "html/partner.html");
+    await page.keyboard.press("Tab");
+    const again = page.waitForEvent("popup");
+    await page.keyboard.press("Enter");
+    await (await again).waitForURL(/\/start\//);
+  });
+}
 
 test("targets are at least 44 by 44 pixels and the page does not scroll sideways at 320 pixels", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });

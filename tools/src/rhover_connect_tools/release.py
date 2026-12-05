@@ -268,9 +268,9 @@ def check_embed(repo: Path) -> tuple[str, str | None]:
     """Return (tag, problem) for HEAD's embed version.
 
     Every released file must match its manifest entry and, once tagged, stay
-    byte for byte what the tag holds. An untagged version's file must be what
-    the sources build (``npm run build`` first). Every shown script tag must
-    name the current version with its integrity hash.
+    byte for byte what the tag holds. The current version's file must be what
+    the sources build (``npm run build`` first), tagged or not. Every shown
+    script tag must name the current version with its integrity hash.
     """
     version, problem = embed_version(repo)
     if problem:
@@ -304,12 +304,13 @@ def check_embed(repo: Path) -> tuple[str, str | None]:
     newer = [t for t in tags if parse_version(t[len(EMBED_TAG_PREFIX) :]) > parse_version(version)]
     if newer:
         return tag, f"{version} is older than released {', '.join(sorted(newer))}"
-    if tag not in tags:
-        built = repo / EMBED_BUILT
-        if not built.is_file():
-            return tag, f"{EMBED_BUILT} is missing: run npm run build --workspace @rhover/embed first"
-        if built.read_bytes() != (repo / f"packages/embed/releases/{version}/rhover.js").read_bytes():
-            return tag, f"the sources no longer build releases/{version}/rhover.js: run rc-release --target embed build"
+    built = repo / EMBED_BUILT
+    if not built.is_file():
+        return tag, f"{EMBED_BUILT} is missing: run npm run build --workspace @rhover/embed first"
+    if built.read_bytes() != (repo / f"packages/embed/releases/{version}/rhover.js").read_bytes():
+        if tag in tags:
+            return tag, f"the sources changed since {tag}: bump the version"
+        return tag, f"the sources no longer build releases/{version}/rhover.js: run rc-release --target embed build"
     integrity = versions[version]["integrity"]
     for path in snippet_files(repo):
         for match in EMBED_SNIPPET.finditer(path.read_text(encoding="utf-8")):

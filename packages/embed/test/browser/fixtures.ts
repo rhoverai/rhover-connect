@@ -18,10 +18,10 @@ export interface Recorded {
   body: string;
 }
 
-/** What a mock of Rhover's API received, embed routes only. */
-export async function received(api: string): Promise<Recorded[]> {
+/** What a mock of Rhover's API received under `prefix`: the embed routes, or `/start/` for its start page. */
+export async function received(api: string, prefix = "/v1/embed/"): Promise<Recorded[]> {
   const all = (await (await fetch(`${api}/__mock/requests`)).json()) as Recorded[];
-  return all.filter((r) => r.path.startsWith("/v1/embed/"));
+  return all.filter((r) => r.path.startsWith(prefix));
 }
 
 export async function fault(api: string, operation: "catalog" | "handoffs", response: unknown): Promise<void> {
