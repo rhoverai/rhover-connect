@@ -51,3 +51,8 @@ export async function expire(accessToken: string): Promise<void> {
     body: JSON.stringify({ accessToken }),
   });
 }
+
+/** From now on the token endpoint keeps each refresh token and answers a refresh without a new one. */
+export async function keepRefreshTokens(): Promise<void> {
+  await fetch(`${mockUrl()}/__mock/keep-refresh-tokens`, { method: "POST" });
+}

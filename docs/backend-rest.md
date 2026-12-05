@@ -32,7 +32,8 @@ test key against production, and never sends a credential over plain `http` exce
 npm install @rhover/sdk   # after Rhover publishes it; until then, build packages/sdk-js from this repository
 ```
 
-Node 22.12 or later, Deno, Bun and edge runtimes are supported; the SDK has no runtime dependencies.
+Node 22.12 or later is supported and tested. The SDK has no runtime dependencies and uses only `fetch` and Web Crypto,
+so Deno, Bun and edge runtimes are expected to work, but they are not tested yet.
 
 ## Your app and its catalog
 

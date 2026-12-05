@@ -21,6 +21,9 @@ Tests steer it through a small control API under ``/__mock/``:
 - ``POST /__mock/expire`` ``{"accessToken"}`` makes Rhover refuse that
   access token from now on (``authentication_required``), as it does once a
   token expires;
+- ``POST /__mock/keep-refresh-tokens`` makes the token endpoint keep each
+  refresh token instead of rotating it, answering a refresh without a new
+  ``refresh_token`` (RFC 6749 section 6 allows both);
 - ``POST /__mock/reset`` clears faults, requests and state.
 
 It also plays the OAuth side a partner app signs people in with: Rhover's
@@ -28,7 +31,8 @@ protected-resource metadata (``/.well-known/oauth-protected-resource/mcp``,
 validated against the document), and an authorization server under
 ``/oauth`` (RFC 8414 metadata, ``/oauth/authorize`` that approves at once by
 redirecting with a code, and ``/oauth/token`` for the authorization-code
-grant with PKCE S256 and the refresh-token grant, rotating refresh tokens).
+grant with PKCE S256 and the refresh-token grant, rotating refresh tokens
+unless told to keep them).
 Any client id works; a client secret, when sent, must be
 ``MOCK_CLIENT_SECRET``.
 
@@ -148,6 +152,7 @@ class World:
         self.codes: dict[str, dict] = {}
         self.refresh_tokens: dict[str, dict] = {}
         self.expired: set[str] = set()
+        self.rotate_refresh_tokens = True
 
     def person_requests(self, token: str) -> list[dict]:
         if token not in self.requests:
@@ -622,26 +627,25 @@ class OAuth:
                 return oauth_error(400, "invalid_grant", "code_verifier does not match the code_challenge.")
             return self.issue(client_id, code["scope"])
         if grant == "refresh_token":
-            held = self.world.refresh_tokens.pop(form.get("refresh_token", ""), None)
+            rotate = self.world.rotate_refresh_tokens
+            take = self.world.refresh_tokens.pop if rotate else self.world.refresh_tokens.get
+            held = take(form.get("refresh_token", ""), None)
             if held is None or held["client_id"] != client_id:
                 return oauth_error(400, "invalid_grant", "Unknown, used or revoked refresh token.")
-            return self.issue(client_id, held["scope"])
+            return self.issue(client_id, held["scope"], refresh=rotate)
         return oauth_error(400, "unsupported_grant_type", "authorization_code or refresh_token.")
 
-    def issue(self, client_id: str, scope: str) -> tuple[int, dict, dict]:
-        refresh = "mrt_" + secrets.token_urlsafe(24)
-        self.world.refresh_tokens[refresh] = {"client_id": client_id, "scope": scope}
-        return (
-            200,
-            {
-                "access_token": "mat_" + secrets.token_urlsafe(24),
-                "token_type": "Bearer",
-                "expires_in": ACCESS_TOKEN_SECONDS,
-                "refresh_token": refresh,
-                "scope": scope,
-            },
-            {"Cache-Control": "no-store"},
-        )
+    def issue(self, client_id: str, scope: str, *, refresh: bool = True) -> tuple[int, dict, dict]:
+        answer: dict[str, Any] = {
+            "access_token": "mat_" + secrets.token_urlsafe(24),
+            "token_type": "Bearer",
+            "expires_in": ACCESS_TOKEN_SECONDS,
+            "scope": scope,
+        }
+        if refresh:
+            answer["refresh_token"] = "mrt_" + secrets.token_urlsafe(24)
+            self.world.refresh_tokens[answer["refresh_token"]] = {"client_id": client_id, "scope": scope}
+        return 200, answer, {"Cache-Control": "no-store"}
 
 
 class MockServer:
@@ -714,6 +718,11 @@ class MockServer:
                 if self.path == "/__mock/expire":
                     with server.lock:
                         server.world.expired.add(json.loads(raw)["accessToken"])
+                    self.send(200, {"ok": True}, {})
+                    return
+                if self.path == "/__mock/keep-refresh-tokens":
+                    with server.lock:
+                        server.world.rotate_refresh_tokens = False
                     self.send(200, {"ok": True}, {})
                     return
                 if self.path == "/oauth/token":

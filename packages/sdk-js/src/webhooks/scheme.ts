@@ -12,7 +12,7 @@
  *   secret's key bytes (the base64 text after `whsec_`).
  *
  * Nothing here is a promise of Rhover's API. Only Web Crypto is used, so it
- * runs in Node, Deno, Bun and edge runtimes.
+ * is expected to run in Deno, Bun and edge runtimes too (tested on Node only).
  */
 
 export const NAME = "standard-webhooks-v1";

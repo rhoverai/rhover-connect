@@ -50,7 +50,10 @@ export interface TokenSet {
   tokenType: string;
   /** Seconds the access token lasts, when the server says. */
   expiresIn: number | null;
-  /** Present when the server issued one; store the newest, it may change on every refresh. */
+  /**
+   * Present when the server issued one; store the newest, it may change on every refresh.
+   * A refresh answer without a new one carries the refresh token you passed, which stays valid.
+   */
   refreshToken: string | null;
   scope: string | null;
 }
@@ -284,7 +287,8 @@ export class RhoverOAuth {
       accessToken,
       tokenType,
       expiresIn: Number.isInteger(expiresIn) ? (expiresIn as number) : null,
-      refreshToken: typeof refreshToken === "string" && refreshToken !== "" ? refreshToken : null,
+      refreshToken:
+        typeof refreshToken === "string" && refreshToken !== "" ? refreshToken : (params.refresh_token ?? null),
       scope: typeof scope === "string" ? scope : null,
     };
   }

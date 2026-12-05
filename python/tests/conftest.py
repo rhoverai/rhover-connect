@@ -44,6 +44,11 @@ class Mock:
         with self.server.lock:
             self.server.world.expired.add(access_token)
 
+    def keep_refresh_tokens(self) -> None:
+        """From now on the token endpoint keeps each refresh token and answers a refresh without a new one."""
+        with self.server.lock:
+            self.server.world.rotate_refresh_tokens = False
+
 
 @pytest.fixture(scope="session")
 def mock_server() -> Iterator[MockServer]:

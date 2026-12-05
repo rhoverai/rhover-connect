@@ -70,7 +70,10 @@ class TokenSet:
     expires_in: int | None
     """Seconds the access token lasts, when the server says."""
     refresh_token: str | None
-    """Present when the server issued one; store the newest, it may change on every refresh."""
+    """Present when the server issued one; store the newest, it may change on every refresh.
+
+    A refresh answer without a new one carries the refresh token you passed, which stays valid.
+    """
     scope: str | None
 
     def __repr__(self) -> str:
@@ -144,7 +147,8 @@ def _metadata(response: httpx.Response, url: str) -> dict[str, Any]:
     return body
 
 
-def _token_set(response: httpx.Response) -> TokenSet:
+def _token_set(response: httpx.Response, refresh_token: str | None) -> TokenSet:
+    """The answer's tokens; a refresh answer lacking a refresh token keeps ``refresh_token`` (RFC 6749 section 6)."""
     try:
         body = response.json()
     except ValueError:
@@ -167,7 +171,7 @@ def _token_set(response: httpx.Response) -> TokenSet:
         access_token=access,
         token_type=kind,
         expires_in=expires if isinstance(expires, int) and not isinstance(expires, bool) else None,
-        refresh_token=refresh if isinstance(refresh, str) and refresh else None,
+        refresh_token=refresh if isinstance(refresh, str) and refresh else refresh_token,
         scope=scope if isinstance(scope, str) else None,
     )
 
@@ -308,13 +312,14 @@ class RhoverOAuth(_OAuthBase):
         return self._token(self._code_params(code, code_verifier, redirect_uri))
 
     def refresh(self, refresh_token: str) -> TokenSet:
-        """A new access token (and usually a new refresh token) for the person."""
+        """A new access token for the person, with the new refresh token or, when the server keeps it, this one."""
         return self._token(self._refresh_params(refresh_token))
 
     def _token(self, params: dict[str, str]) -> TokenSet:
         data, headers = self._token_request(params)
         return _token_set(
-            self._send(self._http, "POST", self.token_endpoint, self._timeout, data=data, headers=headers)
+            self._send(self._http, "POST", self.token_endpoint, self._timeout, data=data, headers=headers),
+            params.get("refresh_token"),
         )
 
     @staticmethod
@@ -371,13 +376,13 @@ class AsyncRhoverOAuth(_OAuthBase):
         return await self._token(self._code_params(code, code_verifier, redirect_uri))
 
     async def refresh(self, refresh_token: str) -> TokenSet:
-        """A new access token (and usually a new refresh token) for the person."""
+        """A new access token for the person, with the new refresh token or, when the server keeps it, this one."""
         return await self._token(self._refresh_params(refresh_token))
 
     async def _token(self, params: dict[str, str]) -> TokenSet:
         data, headers = self._token_request(params)
         response = await self._send(self._http, "POST", self.token_endpoint, self._timeout, data=data, headers=headers)
-        return _token_set(response)
+        return _token_set(response, params.get("refresh_token"))
 
     @staticmethod
     async def _send(

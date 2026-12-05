@@ -132,10 +132,11 @@ class MemoryReplayStore:
     def claim(self, id: str, ttl: int) -> bool:
         now = time.monotonic()
         with self._lock:
-            for key in list(self._expiry):
-                if self._expiry[key] > now:
+            while self._expiry:
+                oldest = next(iter(self._expiry))
+                if self._expiry[oldest] > now:
                     break
-                del self._expiry[key]
+                del self._expiry[oldest]
             if self._expiry.get(id, now) > now:
                 return False
             self._expiry.pop(id, None)

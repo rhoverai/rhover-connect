@@ -15,7 +15,7 @@ import {
   RhoverOAuth,
   type TokenSet,
 } from "../src/index.js";
-import { expire, failure, fault, mockUrl, requests, reset } from "./helpers.js";
+import { expire, failure, fault, keepRefreshTokens, mockUrl, requests, reset } from "./helpers.js";
 
 beforeEach(reset);
 
@@ -89,6 +89,18 @@ describe("RhoverOAuth", () => {
     const reused = await oauth.refresh(tokens.refreshToken ?? "").catch((e: unknown) => e);
     expect(reused).toBeInstanceOf(OAuthError);
     expect(reused).toMatchObject({ error: "invalid_grant", status: 400 });
+  });
+
+  it("keeps the refresh token when a refresh answer carries no new one (RFC 6749 section 6)", async () => {
+    await keepRefreshTokens();
+    const oauth = await discover();
+    const tokens = await signIn(oauth);
+    expect(tokens.refreshToken).toBeTruthy();
+    const renewed = await oauth.refresh(tokens.refreshToken ?? "");
+    expect(renewed.refreshToken).toBe(tokens.refreshToken);
+    const again = await oauth.refresh(renewed.refreshToken ?? "");
+    expect([tokens.accessToken, renewed.accessToken]).not.toContain(again.accessToken);
+    expect(again.refreshToken).toBe(tokens.refreshToken);
   });
 
   it("refuses a wrong verifier and a reused code", async () => {

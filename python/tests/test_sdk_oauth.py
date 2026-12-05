@@ -129,6 +129,25 @@ def test_code_exchange_and_refresh(mock: Mock) -> None:
     assert (info.value.error, info.value.status) == ("invalid_grant", 400)
 
 
+def test_a_refresh_without_a_new_refresh_token_keeps_the_old_one(mock: Mock) -> None:
+    # RFC 6749 section 6: a server may skip rotation; the client keeps using the refresh token it has.
+    mock.keep_refresh_tokens()
+    oauth = RhoverOAuth.discover("client_example", base_url=mock.url)
+    tokens = sign_in(oauth)
+    assert tokens.refresh_token
+    renewed = oauth.refresh(tokens.refresh_token)
+    assert renewed.refresh_token == tokens.refresh_token
+    again = oauth.refresh(renewed.refresh_token)
+    assert again.access_token not in (tokens.access_token, renewed.access_token)
+    assert again.refresh_token == tokens.refresh_token
+
+    async def run() -> TokenSet:
+        oauth = await AsyncRhoverOAuth.discover("client_example", base_url=mock.url)
+        return await oauth.refresh(tokens.refresh_token or "")
+
+    assert asyncio.run(run()).refresh_token == tokens.refresh_token
+
+
 def test_a_wrong_verifier_or_a_reused_code_is_refused(mock: Mock) -> None:
     oauth = RhoverOAuth.discover("client_example", base_url=mock.url)
     request = oauth.authorization_url(redirect_uri=REDIRECT)

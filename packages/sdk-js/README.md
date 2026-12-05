@@ -2,7 +2,8 @@
 
 The official JavaScript and TypeScript client for [Rhover Connect](../../README.md): Rhover's API for apps and
 partner apps, typed from Rhover's OpenAPI document. Server-side only; no runtime dependencies (`fetch` and Web Crypto),
-ES modules and CommonJS, Node 22.12+, Deno, Bun and edge runtimes.
+ES modules and CommonJS. Node 22.12+ is supported and tested; Deno, Bun and edge runtimes are expected to work, but they
+are not tested yet.
 
 > **Not published yet.** The package name is proposed and not reserved; Rhover publishes it when its production service
 > goes live. The webhook verification scheme is **provisional** until Rhover approves design note D-285.
