@@ -9,8 +9,8 @@
 //
 // The file is served by Rhover's website at /embed/v<version>/rhover.js and
 // loaded with its Subresource Integrity hash. esbuild is pinned, so the same
-// sources always give the same bytes; CI rebuilds a version before it is
-// tagged and compares (rc-release --target embed check).
+// sources always give the same bytes; CI rebuilds the current version, tagged
+// or not, and compares it with its release file (rc-release --target embed check).
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";

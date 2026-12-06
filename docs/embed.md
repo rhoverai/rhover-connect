@@ -227,13 +227,13 @@ visible.
 | `rhover:error` | `{ reason }` | The widget could not start, or is configured wrongly. |
 
 The events never carry a handoff id or anything about the person. `reason` is a configuration problem
-(`secret_key_refused`, `missing_source`, `invalid_publishable_key`, `invalid_website_link`, `invalid_api_origin`,
-`partner_only`), a refusal Rhover's API reports to your page (`embed_rate_limited`, `practice_area_unavailable`, ...),
-`popup_blocked` (the browser allowed no new tab and your page is in a frame, which Rhover never opens in; if the
-frame is sandboxed, its `sandbox` attribute needs `allow-popups allow-popups-to-escape-sandbox`),
-`network` (offline, or refused before your page may read the answer: an origin not in the app's list, a withdrawn
-version, a suspended app) or `unexpected_response`. The visitor sees a short message in the widget; the console tells
-you more.
+(`secret_key_refused`, `missing_source`, `invalid_source`, `invalid_publishable_key`, `invalid_website_link`,
+`invalid_api_origin`, `partner_only`), a refusal Rhover's API reports to your page (`embed_rate_limited`,
+`practice_area_unavailable`, ...), `popup_blocked` (the browser allowed no new tab and your page is in a frame, which
+Rhover never opens in; if the frame is sandboxed, its `sandbox` attribute needs
+`allow-popups allow-popups-to-escape-sandbox`), `network` (offline, or refused before your page may read the answer: an
+origin not in the app's list, a withdrawn version, a suspended app) or `unexpected_response`. The visitor sees a short
+message in the widget; the console tells you more.
 
 ## Content Security Policy
 
