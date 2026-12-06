@@ -11,7 +11,7 @@ Most sites paste the hosted script, one self-contained file per version with its
 [`releases/manifest.json`](releases/manifest.json)):
 
 ```html
-<script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-7DQ7PUTZs1HO85y3KWJE8PzBxNiTSclso7MhFQznITg/NtbNtLopICA98KTryIKJ" crossorigin="anonymous"></script>
+<script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-OvPyl9nvo22Wk0jGa5PvNJEGOvZhTzyQzOG9+CS5Uhdw66j1SO9Pyr8gbQ3z+mHC" crossorigin="anonymous"></script>
 <rhover-button publishable-key="rho_live_pk_..."></rhover-button>
 ```
 

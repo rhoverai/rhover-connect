@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 import { ctx, expect, fault, madePage, openShadowRoots, received, SCRIPT_TAG, shadowText, test } from "./fixtures.js";
-import { configure, makeKey, PROFESSIONAL_LINK, VERSION } from "./harness.mjs";
+import { configure, hostPolicy, makeKey, PROFESSIONAL_LINK, VERSION } from "./harness.mjs";
 
 const START = /\/start\/hof_[0-9A-Za-z]{43}$/;
 
@@ -240,6 +240,68 @@ test("closing the new tab before Rhover answers opens nothing and reports no ope
   expect(context.pages()).toEqual([page]);
   expect(page.url()).toBe(`${ctx.host}/html/partner.html`);
   await expect(page.locator("#rhover-status")).toHaveText("");
+  expect(await received(ctx.sandbox, "/start/")).toEqual([]);
+});
+
+test("a page in a frame that may not open tabs reports it and never sends the frame to Rhover", async ({ page }) => {
+  // The widget's page may be framed; the frame may not open pop-ups, so the browser gives it no tab.
+  const framed = madePage(
+    `${SCRIPT_TAG}<rhover-button publishable-key="YOUR_PUBLISHABLE_KEY" api-origin="YOUR_SANDBOX_API_ORIGIN" label="Ask a lawyer"></rhover-button>`,
+    hostPolicy(ctx.website, [ctx.sandbox, ctx.production]).replace(
+      "frame-ancestors 'none'",
+      `frame-ancestors ${ctx.host}`,
+    ),
+  );
+  await page.goto(
+    madePage(
+      `<iframe sandbox="allow-scripts allow-same-origin" title="Shop" src="${framed.replaceAll("&", "&amp;")}"></iframe>`,
+      `default-src 'none'; frame-src ${ctx.host}`,
+    ),
+  );
+  const frame = page.frameLocator("iframe");
+  const button = frame.getByRole("button", { name: "Ask a lawyer" });
+  await button.waitFor();
+  const inner = page.frames().find((f) => f !== page.mainFrame());
+  if (!inner) throw new Error("the framed page did not load");
+  const before = inner.url();
+  await inner.evaluate(() => {
+    for (const name of ["rhover:open", "rhover:error"]) {
+      document.addEventListener(name, (e) => {
+        document.body.dataset.event = `${name} ${(e as CustomEvent<{ reason?: string }>).detail?.reason ?? ""}`.trim();
+      });
+    }
+  });
+  await button.click();
+  await expect(frame.locator("body")).toHaveAttribute("data-event", "rhover:error popup_blocked");
+  await expect(button).not.toHaveAttribute("aria-disabled");
+  expect(inner.url()).toBe(before);
+  expect(await inner.evaluate(() => document.querySelector("rhover-button")?.shadowRoot?.textContent)).toContain(
+    "Your browser did not let Rhover open in a new tab. Allow pop-ups for this site and try again.",
+  );
+  expect(await received(ctx.sandbox)).toEqual([]);
+  expect(await received(ctx.sandbox, "/start/")).toEqual([]);
+});
+
+test("a new tab the person takes elsewhere before Rhover answers is left alone", async ({ page, context }) => {
+  await fault(ctx.sandbox, "handoffs", { delaySeconds: 1 });
+  await page.goto(`${ctx.host}/html/partner.html`);
+  const button = page.getByRole("button", { name: "Talk to a trademark lawyer" });
+  const popup = page.waitForEvent("popup");
+  const answered = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/embed/handoffs") && r.request().method() === "POST",
+  );
+  await button.click();
+  const tab = await popup;
+  // The person types another site's address into the blank tab while Rhover is still answering.
+  const elsewhere = `${ctx.website}/embed/v${VERSION}/rhover.js`;
+  await tab.goto(elsewhere);
+  await answered;
+  await expect(button).not.toHaveAttribute("aria-disabled");
+  expect(tab.isClosed()).toBe(false);
+  expect(tab.url()).toBe(elsewhere);
+  expect(context.pages()).toEqual([page, tab]);
+  await expect(page.locator("#rhover-status")).toHaveText("");
+  expect(await shadowText(page, "rhover-button", ".status")).toBe("");
   expect(await received(ctx.sandbox, "/start/")).toEqual([]);
 });
 

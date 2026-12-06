@@ -39,6 +39,7 @@ const NOTE = "Opens Rhover in a new tab";
 const MESSAGES: Record<string, string> = {
   rate_limited: "Too many requests right now. Please wait a minute and try again.",
   embed_rate_limited: "Too many requests right now. Please wait a minute and try again.",
+  popup_blocked: "Your browser did not let Rhover open in a new tab. Allow pop-ups for this site and try again.",
 };
 const FAILED = "Rhover could not start your request. Please try again later.";
 
@@ -152,9 +153,11 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
     /**
      * Start: open a blank tab synchronously in the click, cut its opener,
      * create the handoff, then send the tab to Rhover's start page. Only when
-     * no tab could be opened does this page itself go there. Either way the
-     * start page gets no referrer, whatever this page's referrer policy is.
-     * `rhover:open` is sent only when Rhover was actually opened.
+     * no tab could be opened, and this page is the top-level window, does
+     * this page itself go there; a framed page reports `popup_blocked`
+     * instead. Either way the start page gets no referrer, whatever this
+     * page's referrer policy is. A tab the person closed or took elsewhere
+     * is left alone. `rhover:open` is sent only when Rhover was actually opened.
      */
     protected async start(settings: Settings, pick: Preselection): Promise<void> {
       if (this.#busy) return;
@@ -170,13 +173,13 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
         }
       }
       try {
+        if (!tab && window.top !== window) throw new EmbedError("popup_blocked");
         const url = await createHandoff(settings, pick);
-        const target = tab ?? window;
-        if (target.closed) return;
-        go(target, url);
+        if (tab && !blank(tab)) return;
+        go(tab ?? window, url);
         this.dispatchEvent(new CustomEvent("rhover:open", { bubbles: true }));
       } catch (error) {
-        tab?.close();
+        if (tab && blank(tab)) tab.close();
         const reason = error instanceof EmbedError ? error.reason : "unexpected";
         this.status.textContent = MESSAGES[reason] ?? FAILED;
         warn(`the request could not be started (${reason}).`);
@@ -302,6 +305,15 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
   }
 
   return { "rhover-button": RhoverButton, "rhover-help-picker": RhoverHelpPicker, "rhover-suggest": RhoverSuggest };
+}
+
+/** Whether `tab` is still the blank tab opened for Rhover: neither closed nor taken elsewhere by the person. */
+function blank(tab: Window): boolean {
+  try {
+    return !tab.closed && tab.location.href === "about:blank";
+  } catch {
+    return false;
+  }
 }
 
 /** Navigate `target` itself to `url` through a link of its own document marked `noreferrer`. */
