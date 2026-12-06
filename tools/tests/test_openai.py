@@ -201,7 +201,7 @@ def test_image_rules(tmp_path, name, data, expected):
 
 
 def test_repository_icons_are_square_svgs_of_at_least_48():
-    for icon in sorted((REPO / "plugin" / "com.openai").iterdir()):
+    for icon in sorted(p for p in (REPO / "plugin" / "com.openai").iterdir() if not p.name.startswith(".")):
         assert icon.suffix == ".svg" and check_image(icon) == [], icon
 
 
@@ -471,6 +471,19 @@ def test_checker_reports_one_error_for_two_servers(built, tmp_path):
     change = edit("mcp.json", lambda d: d["mcpServers"].update(other=dict(d["mcpServers"]["rhover"])))
     found = [f.message for f in errors(variant(built, tmp_path, change)) if "server" in f.message]
     assert found == ["declares 2 servers; plugin-level review cases need exactly one"]
+
+
+def test_checker_does_not_call_a_misshapen_extension_missing(built, tmp_path):
+    change = edit("plugin.json", lambda d: d["extensions"].update({"com.openai": "x"}))
+    found = messages(errors(variant(built, tmp_path, change)))
+    assert 'extensions["com.openai"] must be an object' in found
+    assert "is required for submission" not in found
+
+
+def test_checker_requires_the_extension(built, tmp_path):
+    change = edit("plugin.json", lambda d: d["extensions"].pop("com.openai"))
+    found = [f.message for f in errors(variant(built, tmp_path, change)) if "com.openai" in f.message]
+    assert found == ['extensions["com.openai"] is required for submission']
 
 
 def test_checker_refuses_symlinks_and_encryption(built, tmp_path):

@@ -332,10 +332,12 @@ def check_package(root: Path, schemas_dir: Path) -> list[Finding]:
     manifest, findings = check_manifest(root, schemas)
     if manifest is None:
         return findings
-    findings += listing.check_extension(manifest, root)
     extension = listing.openai_extension(manifest)
-    if not isinstance(extension, dict):
+    if extension is None:
         return findings + [Finding("plugin.json", f'extensions["{NAMESPACE}"] is required for submission')]
+    findings += listing.check_extension(manifest, root)
+    if not isinstance(extension, dict):
+        return findings
     findings += check_skills(root, manifest)
     findings += check_submission_mcp(root, schemas, manifest)
     findings += check_review(extension.get("review"))
