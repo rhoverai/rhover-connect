@@ -116,8 +116,10 @@ export async function start() {
     sandboxKey: makeKey("test"),
     productionKey: makeKey("live"),
   };
-  context.reactApp = await bundleReactExample();
-  const host = await listen((req, res) => serveExample(req, res, context));
+  // The bundle stays in this process: the context goes to the test workers
+  // through one environment variable, which Linux caps at 128 KiB.
+  const reactApp = await bundleReactExample();
+  const host = await listen((req, res) => serveExample(req, res, context, reactApp));
   context.host = host.url;
   return {
     ...context,
@@ -133,7 +135,7 @@ export async function start() {
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css" };
 
 /** Serve examples/embed/<path> with the placeholders filled in; /__blank/ serves a page from the query. */
-function serveExample(req, res, ctx) {
+function serveExample(req, res, ctx, reactApp) {
   const url = new URL(req.url, ctx.host);
   const policy = hostPolicy(ctx.website, [ctx.sandbox, ctx.production]);
   if (url.pathname === "/__page") {
@@ -148,7 +150,7 @@ function serveExample(req, res, ctx) {
   }
   if (url.pathname === "/react/app.js") {
     res.writeHead(200, { "Content-Type": TYPES[".js"], "Content-Security-Policy": policy });
-    res.end(fill(ctx.reactApp, ctx));
+    res.end(fill(reactApp, ctx));
     return;
   }
   const rel = url.pathname.replace(/^\/+/, "");
