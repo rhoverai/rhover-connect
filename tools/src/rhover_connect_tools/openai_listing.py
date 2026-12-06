@@ -386,10 +386,12 @@ def check_extension(manifest: dict, root: Path, where: str = "plugin.json") -> l
     ignore it (Agent Plugins 8.1), and a package without it has no OpenAI
     listing to hold to the directory limits.
     """
-    extension = (manifest.get("extensions") or {}).get(NAMESPACE)
+    extension = openai_extension(manifest)
     if extension is None:
         return []
     findings = check_identity(manifest, where)
+    if not isinstance(extension, dict):
+        return findings + [Finding(where, f'extensions["{NAMESPACE}"] must be an object')]
     findings += check_interface(extension.get("interface"), root, where)
     for key in FORBIDDEN_EXTENSION_KEYS:
         if key in extension:
@@ -397,6 +399,12 @@ def check_extension(manifest: dict, root: Path, where: str = "plugin.json") -> l
     if "onboardingSkill" in extension:
         findings += check_onboarding_skill(extension["onboardingSkill"], root, where)
     return findings
+
+
+def openai_extension(data: dict) -> object:
+    """The ``extensions["com.openai"]`` value of a manifest or server entry; None when it has none."""
+    extensions = data.get("extensions")
+    return extensions.get(NAMESPACE) if isinstance(extensions, dict) else None
 
 
 def check_onboarding_skill(value: object, root: Path, where: str) -> list[Finding]:
@@ -429,12 +437,17 @@ def check_agents_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding
         return [Finding(where, f"cannot read: {exc}")]
     if not isinstance(market, dict):
         return [Finding(where, "must contain a JSON object")]
+    if not isinstance(manifest, dict):
+        return [Finding("plugin.json", "must contain a JSON object")]
     findings = []
     name = market.get("name")
     if not isinstance(name, str) or not re.match(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", name):
         findings.append(Finding(where, f"name must be a lowercase kebab-case marketplace name: {name!r}"))
-    display = (market.get("interface") or {}).get("displayName")
-    findings += check_text(display, where, "interface.displayName", 80)
+    interface = market.get("interface")
+    if not isinstance(interface, dict):
+        findings.append(Finding(where, "interface with displayName is required and must be an object"))
+    else:
+        findings += check_text(interface.get("displayName"), where, "interface.displayName", 80)
     plugins = market.get("plugins")
     if not isinstance(plugins, list):
         return findings + [Finding(where, "plugins must be a list")]
@@ -457,12 +470,14 @@ def check_agents_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding
             findings.append(
                 Finding(where, f"policy.authentication must be one of {', '.join(AUTHENTICATION_POLICIES)}")
             )
-    listing = ((manifest.get("extensions") or {}).get(NAMESPACE) or {}).get("interface") or {}
+    extension = openai_extension(manifest)
+    listing = extension.get("interface") if isinstance(extension, dict) else None
+    listed = listing.get("category") if isinstance(listing, dict) else None
     category = entry.get("category")
     if category not in CATEGORIES:
         findings.append(Finding(where, f"category must be one of {', '.join(CATEGORIES)}; got {category!r}"))
-    elif listing.get("category") and category != listing["category"]:
-        findings.append(Finding(where, f"category {category!r} differs from the listing's {listing['category']!r}"))
+    elif listed and category != listed:
+        findings.append(Finding(where, f"category {category!r} differs from the listing's {listed!r}"))
     return findings
 
 

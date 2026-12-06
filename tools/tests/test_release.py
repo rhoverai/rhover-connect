@@ -99,6 +99,15 @@ def test_invalid_plugin_is_not_tagged(repo):
     assert git(repo, "tag") == ""
 
 
+@pytest.mark.parametrize("target", [[], ["--target", "plugin"], ["--target", "sdk"]])
+def test_build_is_a_usage_error_outside_embed_and_openai(repo, capsys, target):
+    with pytest.raises(SystemExit) as exc:
+        release.main(["--repo", str(repo), *target, "build"])
+    assert exc.value.code == 2
+    assert "build applies only to --target embed or openai" in capsys.readouterr().err
+    assert git(repo, "tag") == ""
+
+
 @pytest.fixture
 def sdk_repo(repo):
     for rel in ("openapi", "packages/sdk-js/src", "python/src"):

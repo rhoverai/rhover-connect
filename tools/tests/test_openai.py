@@ -113,6 +113,22 @@ def test_identity_rules_apply_with_a_listing(plugin, change, expected):
     assert expected in messages(errors(validate_plugin(plugin, SCHEMAS)))
 
 
+@pytest.mark.parametrize(
+    ("extensions", "expected"),
+    [([], "is not of type 'object'"), ({"com.openai": "x"}, 'extensions["com.openai"] must be an object')],
+)
+def test_misshapen_extensions_are_findings(plugin, tmp_path, extensions, expected):
+    path = plugin / "plugin.json"
+    data = json.loads(path.read_text())
+    data["extensions"] = extensions
+    path.write_text(json.dumps(data))
+    assert expected in messages(errors(validate_plugin(plugin, SCHEMAS)))
+    repo = tmp_path
+    (repo / ".agents" / "plugins").mkdir(parents=True)
+    shutil.copy(REPO / ".agents" / "plugins" / "marketplace.json", repo / ".agents" / "plugins")
+    assert errors(check_agents_marketplace(repo, plugin)) == []
+
+
 def test_a_package_without_the_openai_namespace_has_no_listing_rules(plugin):
     path = plugin / "plugin.json"
     data = json.loads(path.read_text())
@@ -230,7 +246,8 @@ def test_repository_agents_marketplace_matches_plugin():
         (lambda d: d["plugins"][0].update(category="Legal"), "category must be one of"),
         (lambda d: d["plugins"][0].update(category="Productivity"), "differs from the listing's"),
         (lambda d: d.update(name="Rhover Plugins"), "kebab-case marketplace name"),
-        (lambda d: d.pop("interface"), "interface.displayName is required"),
+        (lambda d: d.pop("interface"), "interface with displayName is required"),
+        (lambda d: d.update(interface="Rhover"), "interface with displayName is required"),
     ],
 )
 def test_agents_marketplace_rules(repo_copy, change, expected):
@@ -281,7 +298,11 @@ def test_built_package_passes_every_offline_rule(built):
 def test_package_is_the_portable_plugin_plus_only_openai_data(built):
     files = read_zip(built)
     plugin = REPO / "plugin"
-    portable = {p.relative_to(plugin).as_posix() for p in plugin.rglob("*") if p.is_file()}
+    portable = {
+        rel.as_posix()
+        for rel in (p.relative_to(plugin) for p in plugin.rglob("*") if p.is_file())
+        if not any(part.startswith(".") for part in rel.parts)
+    }
     assert set(files) == portable
     for name in portable - {"plugin.json", "mcp.json"}:
         assert files[name] == (plugin / name).read_bytes(), name
@@ -411,14 +432,28 @@ def auth(change):
         (auth(lambda a: a.update(clientSecret="x")), "must not contain 'clientSecret'"),
         (auth(lambda a: a.update(type="api_key")), "type must be oauth"),
         (auth(lambda a: a.update(type="bearer")), "type must be one of"),
-        (auth(lambda a: a.update(client={"mode": "provided", "clientId": "x"})), "client.mode must be cimd"),
-        (auth(lambda a: a.update(client={"mode": "dcr"})), "client.mode must be cimd"),
-        (auth(lambda a: a.update(client={"mode": "cimd", "clientId": "x"})), "must hold only mode"),
+        (auth(lambda a: a.pop("client")), 'client must be exactly {"mode": "cimd"}'),
+        (auth(lambda a: a.update(client="cimd")), 'client must be exactly {"mode": "cimd"}'),
+        (auth(lambda a: a.update(client={"mode": "provided", "clientId": "x"})), 'client must be exactly {"mode"'),
+        (auth(lambda a: a.update(client={"mode": "dcr"})), 'client must be exactly {"mode": "cimd"}'),
+        (auth(lambda a: a.update(client={"mode": "cimd", "clientId": "x"})), 'client must be exactly {"mode"'),
         (auth(lambda a: a.pop("defaultScopes")), "defaultScopes must name the sign-in scopes"),
         (auth(lambda a: a.update(defaultScopes=["openid", "openid"])), "repeats a scope"),
         (auth(lambda a: a.update(tokenUrl="http://example.com/token")), "tokenUrl must be an HTTPS URL"),
         (auth(lambda a: a.update(oauth_client_id="x")), "is not a field OpenAI documents"),
         (server(lambda s: s.pop("extensions")), "auth is required"),
+        (server(lambda s: s.update(extensions=["com.openai"])), "auth is required"),
+        (server(lambda s: s.update(extensions={"com.openai": "oauth"})), "auth is required"),
+        (
+            ext(lambda e: e["review"]["test_cases"]["positive"][0].update(file_attachment_urls="https://a.example/f")),
+            "file_attachment_urls must be a list of URLs",
+        ),
+        (
+            ext(lambda e: e["review"]["test_cases"]["positive"][0].update(file_attachment_urls=[3])),
+            "file_attachment_urls is required and must be a non-empty string",
+        ),
+        (edit("plugin.json", lambda d: d["extensions"].update({"com.openai": "x"})), 'extensions["com.openai"] must'),
+        (edit("plugin.json", lambda d: d.update(extensions=[])), "is not of type 'object'"),
         (server(lambda s: s.update(headers={"X-Plan": "a"})), "non-empty server headers"),
         (server(lambda s: s.update(url="http://example.com/mcp")), "HTTPS"),
         (server(lambda s: s.update(oauth={})), "not valid under any of the given schemas"),
@@ -430,6 +465,12 @@ def auth(change):
 )
 def test_checker_rules(built, tmp_path, change, expected):
     assert expected in messages(errors(variant(built, tmp_path, change)))
+
+
+def test_checker_reports_one_error_for_two_servers(built, tmp_path):
+    change = edit("mcp.json", lambda d: d["mcpServers"].update(other=dict(d["mcpServers"]["rhover"])))
+    found = [f.message for f in errors(variant(built, tmp_path, change)) if "server" in f.message]
+    assert found == ["declares 2 servers; plugin-level review cases need exactly one"]
 
 
 def test_checker_refuses_symlinks_and_encryption(built, tmp_path):

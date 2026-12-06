@@ -71,9 +71,8 @@ POSITIVE_CASES = 5
 NEGATIVE_CASES = 3
 CASE_DESCRIPTION_MAX = 4000
 AUTH_TYPES = ("none", "oauth", "mixed", "api_key")
-CLIENT_MODES = ("provided", "dcr", "cimd")
 # The registration method the package declares: no client ID or secret in the package.
-PACKAGE_CLIENT_MODE = "cimd"
+PACKAGE_CLIENT = {"mode": "cimd"}
 AUTH_URL_FIELDS = (
     "authorizationUrl",
     "tokenUrl",
@@ -150,7 +149,10 @@ def scenario_prompts(repo: Path) -> dict[str, str]:
 
 def submission_manifest(repo: Path, settings: Settings) -> dict:
     manifest = json.loads((repo / "plugin" / "plugin.json").read_text(encoding="utf-8"))
-    extension = manifest.setdefault("extensions", {}).setdefault(NAMESPACE, {})
+    extensions = manifest.setdefault("extensions", {})
+    if not isinstance(extensions, dict) or not isinstance(extensions.setdefault(NAMESPACE, {}), dict):
+        raise ValueError(f'plugin/plugin.json: extensions["{NAMESPACE}"] must be an object')
+    extension = extensions[NAMESPACE]
     review: dict = {"test_cases": review_cases(repo, settings)}
     if settings.demo_recording_url:
         review["demo_recording_url"] = settings.demo_recording_url
@@ -166,7 +168,7 @@ def submission_mcp(repo: Path, settings: Settings) -> dict:
     if len(servers) != 1:
         raise ValueError(f"plugin/mcp.json must declare exactly one server for submission, not {len(servers)}")
     server = next(iter(servers.values()))
-    auth = {"type": "oauth", "client": {"mode": PACKAGE_CLIENT_MODE}, "defaultScopes": settings.scopes}
+    auth = {"type": "oauth", "client": dict(PACKAGE_CLIENT), "defaultScopes": settings.scopes}
     server["extensions"] = {NAMESPACE: {"auth": auth}}
     return config
 
@@ -331,13 +333,12 @@ def check_package(root: Path, schemas_dir: Path) -> list[Finding]:
     if manifest is None:
         return findings
     findings += listing.check_extension(manifest, root)
-    extension = (manifest.get("extensions") or {}).get(NAMESPACE)
+    extension = listing.openai_extension(manifest)
     if not isinstance(extension, dict):
         return findings + [Finding("plugin.json", f'extensions["{NAMESPACE}"] is required for submission')]
     findings += check_skills(root, manifest)
-    servers, mcp_findings = check_submission_mcp(root, schemas, manifest)
-    findings += mcp_findings
-    findings += check_review(extension.get("review"), servers)
+    findings += check_submission_mcp(root, schemas, manifest)
+    findings += check_review(extension.get("review"))
     findings += check_publication(extension.get("publication"))
     for rel in FORBIDDEN_FILES:
         if (root / rel).exists():
@@ -391,7 +392,7 @@ def check_skills(root: Path, manifest: dict) -> list[Finding]:
     return findings
 
 
-def check_submission_mcp(root: Path, schemas: dict, manifest: dict) -> tuple[dict, list[Finding]]:
+def check_submission_mcp(root: Path, schemas: dict, manifest: dict) -> list[Finding]:
     """One remote HTTPS server, no headers, and a valid OpenAI sign-in block.
 
     With the OpenAI block removed, the configuration must still be a valid
@@ -399,13 +400,13 @@ def check_submission_mcp(root: Path, schemas: dict, manifest: dict) -> tuple[dic
     """
     where = "mcp.json"
     if not (root / where).is_file():
-        return {}, [Finding(where, "a plugin with an MCP server must include mcp.json")]
+        return [Finding(where, "a plugin with an MCP server must include mcp.json")]
     config, problems = _read_json(root, where)
     if problems:
-        return {}, problems
+        return problems
     servers = config.get("mcpServers") if isinstance(config, dict) else None
     if not isinstance(servers, dict):
-        return {}, [Finding(where, "mcpServers must be an object")]
+        return [Finding(where, "mcpServers must be an object")]
     findings = []
     portable = json.loads(json.dumps(config))
     for name, server in portable["mcpServers"].items():
@@ -427,9 +428,9 @@ def check_submission_mcp(root: Path, schemas: dict, manifest: dict) -> tuple[dic
             findings.append(Finding(at, "submission needs a remote streamable-http server on HTTPS"))
         if server.get("headers"):
             findings.append(Finding(at, "public submission rejects non-empty server headers"))
-        auth = ((server.get("extensions") or {}).get(NAMESPACE) or {}).get("auth")
-        findings += check_auth(auth, at)
-    return servers, findings
+        extension = listing.openai_extension(server)
+        findings += check_auth(extension.get("auth") if isinstance(extension, dict) else None, at)
+    return findings
 
 
 def check_auth(auth: object, where: str) -> list[Finding]:
@@ -444,15 +445,8 @@ def check_auth(auth: object, where: str) -> list[Finding]:
         findings.append(Finding(where, f"{field}.type must be one of {', '.join(AUTH_TYPES)}"))
     elif kind != "oauth":
         findings.append(Finding(where, f"{field}.type must be oauth: Rhover's tools need the person signed in"))
-    client = auth.get("client")
-    if client is not None:
-        mode = client.get("mode") if isinstance(client, dict) else None
-        if mode not in CLIENT_MODES:
-            findings.append(Finding(where, f"{field}.client.mode must be one of {', '.join(CLIENT_MODES)}"))
-        elif mode != PACKAGE_CLIENT_MODE:
-            findings.append(Finding(where, f"{field}.client.mode must be {PACKAGE_CLIENT_MODE}"))
-        elif set(client) - {"mode"}:
-            findings.append(Finding(where, f"{field}.client must hold only mode for {mode}"))
+    if auth.get("client") != PACKAGE_CLIENT:
+        findings.append(Finding(where, f"{field}.client must be exactly {json.dumps(PACKAGE_CLIENT)}"))
     for key in ("baseScopes", "defaultScopes", "oidcScopesSupported"):
         if key in auth:
             scopes = auth[key]
@@ -468,7 +462,7 @@ def check_auth(auth: object, where: str) -> list[Finding]:
     return findings
 
 
-def check_review(review: object, servers: dict) -> list[Finding]:
+def check_review(review: object) -> list[Finding]:
     where = "plugin.json"
     field = f'extensions["{NAMESPACE}"].review'
     if not isinstance(review, dict):
@@ -497,15 +491,16 @@ def check_review(review: object, servers: dict) -> list[Finding]:
                 if prompt in prompts:
                     findings.append(Finding(where, f"{at}.prompt repeats another case"))
                 prompts.add(prompt)
-            for key in ("file_attachment_urls",):
-                for url in case.get(key, []):
-                    findings += listing.check_https_url(url, where, f"{at}.{key}", listing.PACKAGE_URL_MAX)
+            urls = case.get("file_attachment_urls", [])
+            if not isinstance(urls, list):
+                findings.append(Finding(where, f"{at}.file_attachment_urls must be a list of URLs"))
+                urls = []
+            for url in urls:
+                findings += listing.check_https_url(url, where, f"{at}.file_attachment_urls", listing.PACKAGE_URL_MAX)
             if "expected_output_url" in case:
                 findings += listing.check_https_url(
                     case["expected_output_url"], where, f"{at}.expected_output_url", listing.PACKAGE_URL_MAX
                 )
-    if len(servers) != 1:
-        findings.append(Finding(where, f"{field}.test_cases at plugin level needs exactly one MCP server"))
     url = review.get("demo_recording_url")
     if not url:
         findings.append(

@@ -418,12 +418,12 @@ def main(argv: list[str] | None = None) -> int:
         return openai_main(repo, args)
     if getattr(args, "zip", None) is not None or getattr(args, "out", None) is not None:
         parser.error("a ZIP argument and --out apply only to --target openai")
-    if args.target == "sdk":
-        return sdk_main(repo, args)
     if args.target == "embed":
         return embed_main(repo, args)
     if args.command == "build":
         parser.error("build applies only to --target embed or openai")
+    if args.target == "sdk":
+        return sdk_main(repo, args)
 
     if args.command == "bump":
         current = read_version(manifest)
