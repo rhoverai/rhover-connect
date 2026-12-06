@@ -39,7 +39,11 @@ const NOTE = "Opens Rhover in a new tab";
 const MESSAGES: Record<string, string> = {
   rate_limited: "Too many requests right now. Please wait a minute and try again.",
   embed_rate_limited: "Too many requests right now. Please wait a minute and try again.",
-  popup_blocked: "Your browser did not let Rhover open in a new tab. Allow pop-ups for this site and try again.",
+  popup_blocked: "Rhover could not open a new tab from this page.",
+};
+const HINTS: Record<string, string> = {
+  popup_blocked:
+    " This page is in a frame, where Rhover opens only in a new tab; if the frame is sandboxed, its sandbox needs allow-popups and allow-popups-to-escape-sandbox.",
 };
 const FAILED = "Rhover could not start your request. Please try again later.";
 
@@ -182,7 +186,7 @@ function makeClasses(): Record<ElementName, CustomElementConstructor> {
         if (tab && blank(tab)) tab.close();
         const reason = error instanceof EmbedError ? error.reason : "unexpected";
         this.status.textContent = MESSAGES[reason] ?? FAILED;
-        warn(`the request could not be started (${reason}).`);
+        warn(`the request could not be started (${reason}).${HINTS[reason] ?? ""}`);
         this.#emitError(reason);
       } finally {
         this.#busy = false;

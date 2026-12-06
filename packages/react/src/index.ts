@@ -34,9 +34,15 @@ interface CommonProps {
   theme?: "light" | "dark" | "auto";
   id?: string;
   className?: string;
-  /** Rhover opened in a new tab (or this tab, when the browser allowed no new one). No detail is given. */
+  /**
+   * Rhover opened in a new tab (or in this tab, when the browser allowed no new one and your page is not in a
+   * frame). No detail is given.
+   */
   onOpen?: () => void;
-  /** The widget could not start, or is configured wrongly; `reason` says why. */
+  /**
+   * The widget could not start, or is configured wrongly; `reason` says why. `popup_blocked` means the browser
+   * allowed no new tab and your page is in a frame, which Rhover never opens in.
+   */
   onError?: (reason: string) => void;
 }
 

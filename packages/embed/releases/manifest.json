@@ -3,10 +3,10 @@
     "0.1.0": {
       "file": "releases/0.1.0/rhover.js",
       "path": "/embed/v0.1.0/rhover.js",
-      "integrity": "sha384-OvPyl9nvo22Wk0jGa5PvNJEGOvZhTzyQzOG9+CS5Uhdw66j1SO9Pyr8gbQ3z+mHC",
-      "sha256": "1fe711ef38c4815156ada8ca9edb35e98c359322768f418d04cbe7d2c9774890",
-      "bytes": 17405,
-      "gzipBytes": 6902
+      "integrity": "sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU",
+      "sha256": "3a81c9c93f33ab3504c4e1c689980b15c2c0d5d519292d3f2279d8240096838e",
+      "bytes": 17550,
+      "gzipBytes": 6954
     }
   }
 }

@@ -271,13 +271,18 @@ test("a page in a frame that may not open tabs reports it and never sends the fr
       });
     }
   });
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning") warnings.push(message.text());
+  });
   await button.click();
   await expect(frame.locator("body")).toHaveAttribute("data-event", "rhover:error popup_blocked");
   await expect(button).not.toHaveAttribute("aria-disabled");
   expect(inner.url()).toBe(before);
-  expect(await inner.evaluate(() => document.querySelector("rhover-button")?.shadowRoot?.textContent)).toContain(
-    "Your browser did not let Rhover open in a new tab. Allow pop-ups for this site and try again.",
-  );
+  const shown = await inner.evaluate(() => document.querySelector("rhover-button")?.shadowRoot?.textContent);
+  expect(shown).toContain("Rhover could not open a new tab from this page.");
+  expect(shown).not.toContain("pop-up");
+  await expect.poll(() => warnings.join("\n")).toContain("allow-popups and allow-popups-to-escape-sandbox");
   expect(await received(ctx.sandbox)).toEqual([]);
   expect(await received(ctx.sandbox, "/start/")).toEqual([]);
 });

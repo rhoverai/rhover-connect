@@ -33,7 +33,7 @@ and you see it only as monthly counts. It changes neither the price nor which la
 
 <!-- example: examples/embed/html/quickstart-snippet.html -->
 ```html
-<script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-OvPyl9nvo22Wk0jGa5PvNJEGOvZhTzyQzOG9+CS5Uhdw66j1SO9Pyr8gbQ3z+mHC" crossorigin="anonymous"></script>
+<script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU" crossorigin="anonymous"></script>
 <rhover-button publishable-key="YOUR_PUBLISHABLE_KEY" api-origin="YOUR_SANDBOX_API_ORIGIN"></rhover-button>
 ```
 
@@ -77,7 +77,7 @@ withdraws it on its API (the elements then report `rhover:error`) without touchi
     <title>Example Shop: protect your brand</title>
     <link rel="stylesheet" href="site.css">
     <link rel="stylesheet" href="partner.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-OvPyl9nvo22Wk0jGa5PvNJEGOvZhTzyQzOG9+CS5Uhdw66j1SO9Pyr8gbQ3z+mHC" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>
@@ -109,7 +109,7 @@ continues the same way. It chooses a kind of help, never a lawyer.
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Example Shop: legal help</title>
     <link rel="stylesheet" href="site.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-OvPyl9nvo22Wk0jGa5PvNJEGOvZhTzyQzOG9+CS5Uhdw66j1SO9Pyr8gbQ3z+mHC" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>
@@ -136,7 +136,7 @@ nothing, so it never pushes a lawyer where none is needed.
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Example Blog: naming your bakery</title>
     <link rel="stylesheet" href="site.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-OvPyl9nvo22Wk0jGa5PvNJEGOvZhTzyQzOG9+CS5Uhdw66j1SO9Pyr8gbQ3z+mHC" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>
@@ -183,7 +183,7 @@ link names. It is priced like the same request made on Rhover.
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Avery Example, trademark lawyer</title>
     <link rel="stylesheet" href="site.css">
-    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-OvPyl9nvo22Wk0jGa5PvNJEGOvZhTzyQzOG9+CS5Uhdw66j1SO9Pyr8gbQ3z+mHC" crossorigin="anonymous"></script>
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU" crossorigin="anonymous"></script>
     <script src="events.js" defer></script>
   </head>
   <body>
@@ -229,7 +229,8 @@ visible.
 The events never carry a handoff id or anything about the person. `reason` is a configuration problem
 (`secret_key_refused`, `missing_source`, `invalid_publishable_key`, `invalid_website_link`, `invalid_api_origin`,
 `partner_only`), a refusal Rhover's API reports to your page (`embed_rate_limited`, `practice_area_unavailable`, ...),
-`popup_blocked` (the browser allowed no new tab and your page is in a frame, which Rhover never opens in),
+`popup_blocked` (the browser allowed no new tab and your page is in a frame, which Rhover never opens in; if the
+frame is sandboxed, its `sandbox` attribute needs `allow-popups allow-popups-to-escape-sandbox`),
 `network` (offline, or refused before your page may read the answer: an origin not in the app's list, a withdrawn
 version, a suspended app) or `unexpected_response`. The visitor sees a short message in the widget; the console tells
 you more.
