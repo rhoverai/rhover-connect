@@ -16,7 +16,7 @@
       "repository": "https://github.com/rhoverai/rhover-connect",
       "keywords": ["lawyer", "legal", "trademark", "hiring", "mcp"],
       "strict": false,
-      "skills": ["./skills/rhover-find-professional", "./skills/rhover-request-status"],
+      "skills": ["./skills/rhover-find-professional", "./skills/rhover-get-started", "./skills/rhover-request-status"],
       "mcpServers": {
         "rhover": {
           "type": "http",

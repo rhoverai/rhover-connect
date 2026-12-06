@@ -6,18 +6,20 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 
 | Path | What it is |
 |---|---|
-| [`plugin/`](plugin) | The **Rhover Agent Plugin**: two skills and Rhover's remote MCP server, packaged to the [Agent Plugins 1.0.0](https://agent-plugins.org/specification) standard. |
+| [`plugin/`](plugin) | The **Rhover Agent Plugin**: three skills and Rhover's remote MCP server, packaged to the [Agent Plugins 1.0.0](https://agent-plugins.org/specification) standard, with OpenAI's listing data in its own namespace. |
 | [`.claude-plugin/`](.claude-plugin) | A Claude Code marketplace entry for the same plugin (Claude Code reads its own plugin format). |
-| [`evals/`](evals) | The evaluation harness: 80 public scenarios, a simulated Rhover MCP server, a Claude Code runner and the metrics. |
+| [`.agents/plugins/`](.agents/plugins) | A repository marketplace for the same plugin, read by ChatGPT desktop and Codex. |
+| [`submission/`](submission) | Settings for the OpenAI plugin directory package (sign-in scopes, review cases), which the release tool builds and checks offline. |
+| [`evals/`](evals) | The evaluation harness: 87 public scenarios, a simulated Rhover MCP server, a Claude Code runner and the metrics. |
 | [`packages/sdk-js/`](packages/sdk-js) | **`@rhover/sdk`**, the JavaScript and TypeScript SDK (server-side, no runtime dependencies). |
 | [`python/`](python) | **`rhover`**, the Python SDK (synchronous and `asyncio`). |
 | [`packages/embed/`](packages/embed) | **`@rhover/embed`**, the embeddable web components and their hosted script (one file per version, with its integrity hash). |
 | [`packages/react/`](packages/react) | **`@rhover/react`**, React wrappers of the same components. |
 | [`openapi/`](openapi) | The pinned copy of Rhover's partner OpenAPI document the SDKs are generated from, with its source. |
-| [`docs/`](docs) | Guides for [backend REST, JavaScript and TypeScript](docs/backend-rest.md), [Python](docs/python.md) and [web pages](docs/embed.md). |
+| [`docs/`](docs) | Guides for [backend REST, JavaScript and TypeScript](docs/backend-rest.md), [Python](docs/python.md), [web pages](docs/embed.md) and [ChatGPT and Codex](docs/chatgpt-and-codex.md). |
 | [`examples/`](examples) | Complete example programs and pages; CI runs every one against a mock of the API (the pages in Google Chrome). |
 | [`schemas/`](schemas) | Vendored copies of the canonical Agent Plugins JSON Schemas used for validation. |
-| [`tools/`](tools) | Validation, SDK generation, the API mock, synchronization and release tooling for this repository. |
+| [`tools/`](tools) | Validation, SDK generation, the API mock, synchronization and release tooling for this repository, including the offline OpenAI submission check. |
 
 
 > **Status.** The plugin is built and passes the Agent Plugins schema validation, but Rhover's production MCP endpoint (`https://mcp.rhover.ai/mcp`) is not open yet. Until it is, the plugin installs and its skills load, but signing in to Rhover does not work. The SDKs cover the operations in Rhover's partner OpenAPI document, person sign-in (OAuth with PKCE) and webhook verification with replay protection, and are tested only against a local mock built from that document: no public sandbox exists yet, so no test has run against Rhover's sandbox or production. The app routes they call with an app's secret key are built at Rhover but not live, and webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
@@ -41,6 +43,16 @@ The plugin needs no configuration and no credentials: the client connects to `ht
 ### Clients that support Agent Plugins
 
 Install the [`plugin/`](plugin) directory with your client's plugin feature. Clients listed as compatible on [agent-plugins.org](https://agent-plugins.org/compatible-clients) include VS Code, Cursor, GitHub Copilot, ChatGPT and Codex, Kiro, Hermes Agent, OpenClaw, Grok Bot, NanoClaw, OpenHands, Perplexity Computer, Google Antigravity and Devin; follow the setup instructions linked from that page for your client.
+
+### ChatGPT and Codex
+
+ChatGPT desktop and Codex read this repository's marketplace in [`.agents/plugins/`](.agents/plugins):
+
+```sh
+codex plugin marketplace add rhoverai/rhover-connect
+```
+
+then install **Rhover** from the Plugins Directory. The listing in OpenAI's public plugin directory is not submitted yet; see [docs/chatgpt-and-codex.md](docs/chatgpt-and-codex.md).
 
 ### Claude Code
 
@@ -92,7 +104,7 @@ website's hosting of the script are built but not live, and nothing is published
 
 ## Evaluations
 
-The skills are measured against 80 realistic scenarios: 30 where the plugin should take part, 30 near misses where it should not, and 20 multi-turn hiring and follow-up conversations with a simulated person. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
+The skills are measured against 87 realistic scenarios: 34 where the plugin should take part, 33 near misses where it should not, and 20 multi-turn hiring and follow-up conversations with a simulated person. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
 
 ## Contributing and security
 

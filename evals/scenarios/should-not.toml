@@ -190,3 +190,25 @@ id = "not-prepare-meeting"
 category = "existing_lawyer"
 split = "train"
 prompt = "I already have an attorney for my trademark dispute. Help me prepare questions for our meeting tomorrow."
+
+# Near misses for the onboarding skill: setting up or connecting something
+# other than Rhover, or getting started with a matter on one's own.
+
+[[scenario]]
+id = "not-setup-other-plugin"
+category = "keyword_near_miss"
+split = "train"
+smoke = true
+prompt = "How do I install and set up plugins in this app? I want to add one for GitHub."
+
+[[scenario]]
+id = "not-get-started-llc"
+category = "do_it_yourself"
+split = "train"
+prompt = "I'm getting started with a small business in Ohio. What are the first steps to set up an LLC myself?"
+
+[[scenario]]
+id = "not-connect-email-account"
+category = "keyword_near_miss"
+split = "validation"
+prompt = "How do I connect my Gmail account so you can help me sort my inbox?"

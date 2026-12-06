@@ -13,10 +13,13 @@ Thank you for helping. This guide covers the repository layout, local developmen
 
 ```text
 plugin/                  the Agent Plugin (the package clients load)
-  plugin.json            Agent Plugins manifest
-  mcp.json               Rhover's remote MCP server
+  plugin.json            Agent Plugins manifest, with OpenAI listing data under extensions["com.openai"]
+  mcp.json               Rhover's remote MCP server (canonical: no client-specific fields)
   skills/<name>/SKILL.md the skills (Agent Skills format)
+  com.openai/            OpenAI listing icons (the namespace directory Agent Plugins section 8 requires)
 .claude-plugin/          Claude Code marketplace entry for plugin/
+.agents/plugins/         repository marketplace for plugin/, read by ChatGPT desktop and Codex
+submission/openai.toml   OpenAI plugin directory package settings (sign-in scopes, review cases)
 openapi/                 Rhover's partner OpenAPI document (pinned), its source, the provisional overlay
 packages/sdk-js/         @rhover/sdk, the JavaScript and TypeScript SDK (src/generated/ is generated)
 packages/embed/          @rhover/embed, the web components and their hosted script (releases/ is written by rc-release)
@@ -60,7 +63,7 @@ for skill in plugin/skills/*/; do
 done
 ```
 
-`rc-validate` checks `plugin.json` and `mcp.json` against the canonical JSON Schemas and the rules the specification states in prose: HTTPS for non-loopback servers, no user information or fragments in URLs, no credentials in headers or environment values, matching schema versions, plugin-relative paths, path containment, skill discovery from immediate children of `skills/`, the Agent Skills frontmatter and size guidance, and a clean plugin root. It also keeps the Claude Code marketplace entry equivalent to the portable package.
+`rc-validate` checks `plugin.json` and `mcp.json` against the canonical JSON Schemas and the rules the specification states in prose: HTTPS for non-loopback servers, no user information or fragments in URLs, no credentials in headers or environment values, matching schema versions, plugin-relative paths, path containment, skill discovery from immediate children of `skills/`, the Agent Skills frontmatter and size guidance, and a clean plugin root. It also keeps the Claude Code marketplace entry and the `.agents/plugins` marketplace equivalent to the portable package, and holds the OpenAI listing data in `plugin.json` to the plugin directory's final submission limits (see [docs/chatgpt-and-codex.md](docs/chatgpt-and-codex.md)).
 
 ## SDKs
 
@@ -154,8 +157,8 @@ Other Agent Plugins clients load the `plugin/` directory directly; see their doc
 See [`evals/README.md`](evals/README.md). In short:
 
 ```sh
-uv run rhover-evals run --suite smoke --arm both     # 20 scenarios, with and without the skills
-uv run rhover-evals run --suite full --arm both      # all 80
+uv run rhover-evals run --suite smoke --arm both     # 22 scenarios, with and without the skills
+uv run rhover-evals run --suite full --arm both      # all 87
 ```
 
 Runs use Claude Code signed in with a Claude subscription; the runner refuses API-key authentication. Results are written under `evals/runs/` (ignored by git) and stay out of this repository.
@@ -201,6 +204,15 @@ uv run rc-release --target embed check
 
 On merge the same workflow tags `embed-v<version>` with the file's address and integrity hash in the tag message. Both
 packages carry `"private": true` until go-live.
+
+The OpenAI plugin directory takes a separate package: the portable plugin plus OpenAI-only sign-in settings that Agent Plugins does not allow in `plugin/mcp.json`, and the review cases. It takes the plugin's version and is never tagged:
+
+```sh
+uv run rc-release --target openai build   # dist/openai/rhover-<version>.zip, checked offline
+uv run rc-release --target openai check   # what CI runs: build in a temporary directory and check
+```
+
+The sign-in scopes are the `sign_in_scopes` setting in `submission/openai.toml`; see [docs/chatgpt-and-codex.md](docs/chatgpt-and-codex.md) for the package, its checks and the owner's install check.
 
 Releases **publish nothing**: no npm or PyPI package, no CDN upload, no plugin marketplace or directory submission and no GitHub release. Publishing and directory listings are separate, owner-approved steps after Rhover's production service is live. The package names `@rhover/sdk`, `rhover`, `@rhover/embed` and `@rhover/react` are proposed, not reserved.
 

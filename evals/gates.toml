@@ -5,8 +5,8 @@
 #
 # The other limits are regression floors, set on 2026-12-05 from the first
 # full measurement of both arms (results are kept privately, not in this
-# repository). The smoke floors allow one miss in each of its seven
-# should-use, seven should-not and six workflow scenarios; the full floors
+# repository). The smoke floors allow one miss in each of its eight
+# should-use, eight should-not and six workflow scenarios; the full floors
 # follow the plan's targets, including an unnecessary referral rate under
 # 3 percent.
 
