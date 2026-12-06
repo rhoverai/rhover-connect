@@ -1,8 +1,10 @@
 name: Release
 # Tags new versions when they reach main: plugin-v<version> for the Agent
-# Plugin and sdk-v<version> for the JavaScript and Python SDKs, annotated tags
-# on the merged commit. It publishes nothing: no package registry (npm, PyPI),
-# marketplace, directory or GitHub release (CONTRIBUTING.md, "Releasing").
+# Plugin, sdk-v<version> for the JavaScript and Python SDKs and
+# embed-v<version> for the embeddable components and their hosted script,
+# annotated tags on the merged commit. It publishes nothing: no package
+# registry (npm, PyPI), CDN, marketplace, directory or GitHub release
+# (CONTRIBUTING.md, "Releasing").
 on:
   push:
     branches: [main]
@@ -12,6 +14,8 @@ on:
       - "openapi/**"
       - "packages/sdk-js/**"
       - "python/**"
+      - "packages/embed/**"
+      - "packages/react/**"
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -34,8 +38,13 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
       - name: Install
-        run: uv sync --locked
+        run: |
+          uv sync --locked
+          npm ci --ignore-scripts
       - name: Tag a new plugin version
         env:
           GIT_COMMITTER_NAME: github-actions[bot]
@@ -46,3 +55,10 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: uv run rc-release --target sdk tag --push
+      - name: Tag a new embed version
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          npm run build --workspace @rhover/embed
+          uv run rc-release --target embed tag --push

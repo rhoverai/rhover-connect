@@ -14,7 +14,7 @@ The SDKs in this repository are generated from the files here. Nothing in `packa
 
 [`overlays/app-routes.json`](overlays/app-routes.json) describes the app routes of Rhover Connect's apps and keys
 (`POST /v1/app/operations/{name}` with an app's secret key: `profession.list`, `specialty.list`, `jurisdiction.list`,
-`introduction.fee.list` and `app.get`). They are built in Rhover's API but not released, and the published partner
+`introduction.fee.list` and `app.get`) and the handoff route of its embeds and handoffs (`handoff.create`, D-284). They are built in Rhover's API but not released, and the published partner
 document does not describe them yet. The overlay is merged into the vendored document for generation, and every
 operation it adds is marked provisional in the generated code. As soon as the vendored document describes one of its
 paths, that path is dropped: `rc-sdk sync` removes it from the overlay, and `rc-sdk generate --check` fails while a

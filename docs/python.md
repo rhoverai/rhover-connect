@@ -6,9 +6,9 @@ mock of the API built from Rhover's OpenAPI document.
 
 > **Status.** Rhover's production API and sandbox are not open to self-service developers yet, and nothing here is
 > published to PyPI. The app routes belong to Rhover Connect's apps and keys, which are built but not live; the SDK
-> describes them provisionally until Rhover's published API document does. `embed.create_handoff`, which starts a
-> person's request on Rhover from your page, arrives with phase 3 (embeds and handoffs), once the `/v1/embed` routes are
-> in Rhover's published partner API description.
+> describes them provisionally until Rhover's published API document does. The same holds for `handoff.create`, which
+> starts a person's request on Rhover from your own link (phase 3, embeds and handoffs); web pages use the
+> [embeddable components](embed.md).
 
 ## Install
 
@@ -63,6 +63,59 @@ with Rhover() as rhover:  # reads RHOVER_SECRET_KEY (and RHOVER_BASE_URL for the
 Operations are methods named after the operation (`introduction.fee.list` is `rhover.introduction.fee.list`). Inputs
 and outputs are `TypedDict`s generated from Rhover's OpenAPI document (`rhover.types`), so a type checker catches a
 misspelt field; at run time they are plain dicts. `rhover.call("app.get", {})` calls any operation by name.
+
+## A link from your emails or app
+
+To send a person to Rhover from a link in your own emails or app, point the link at an endpoint of yours that calls
+`handoff.create` at the moment of the click and redirects to the address it returns. On Rhover the person signs in,
+writes the matter and approves the request themselves; your app never acts for them, and the handoff holds no personal
+data. Never put a handoff address itself into an email or message: it must be opened within 30 minutes, works once,
+and opens for one browser session only. Web pages use the [embeddable components](embed.md) instead.
+
+<!-- example: examples/python/handoff_redirect.py -->
+```python
+"""Start a person's request on Rhover from your own emails or app.
+
+Your link points at this endpoint, which creates a handoff at the moment the person clicks and sends them on to
+Rhover. Never email a handoff address itself: it must be opened within 30 minutes and works once.
+
+Run from your server:
+RHOVER_SECRET_KEY=rho_test_sk_... RHOVER_BASE_URL=<sandbox API origin> python handoff_redirect.py
+"""
+
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from rhover import Rhover, RhoverError
+
+rhover = Rhover()  # reads RHOVER_SECRET_KEY (and RHOVER_BASE_URL for the sandbox)
+
+
+class StartOnRhover(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802 (the standard library's name)
+        if self.path != "/start-on-rhover":
+            self.send_response(404)
+            self.end_headers()
+            return
+        try:
+            # Optional ids from the catalog preselect the request; the person can change them on Rhover.
+            handoff = rhover.handoff.create({"practiceArea": "trademark_registration"})
+        except RhoverError as error:
+            print(error, flush=True)
+            self.send_response(503)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"Rhover is not available right now. Please try again.")
+            return
+        self.send_response(303)
+        self.send_header("Location", handoff["url"])
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+
+
+HTTPServer(("127.0.0.1", int(os.environ.get("PORT", "8080"))), StartOnRhover).serve_forever()
+```
 
 ## Signing a person in
 

@@ -1,0 +1,12 @@
+{
+  "versions": {
+    "0.1.0": {
+      "file": "releases/0.1.0/rhover.js",
+      "path": "/embed/v0.1.0/rhover.js",
+      "integrity": "sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU",
+      "sha256": "3a81c9c93f33ab3504c4e1c689980b15c2c0d5d519292d3f2279d8240096838e",
+      "bytes": 17550,
+      "gzipBytes": 6954
+    }
+  }
+}

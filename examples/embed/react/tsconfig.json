@@ -1,0 +1,10 @@
+{
+  "extends": "../../../packages/embed/tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "noEmit": true
+  },
+  "include": ["app.tsx"]
+}

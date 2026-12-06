@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Example Shop: protect your brand</title>
+    <link rel="stylesheet" href="site.css">
+    <link rel="stylesheet" href="partner.css">
+    <script src="https://rhover.ai/embed/v0.1.0/rhover.js" integrity="sha384-vJu0E4Km5Aedz9cuvacXjuphi48WNVV0juIeorcjOQV/4OERQwzKfGpmNIXeiJFU" crossorigin="anonymous"></script>
+    <script src="events.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1>Protect your brand</h1>
+      <p>Registering a trademark for your shop? A lawyer licensed in your state can file it for you.</p>
+      <rhover-button
+        publishable-key="YOUR_PUBLISHABLE_KEY"
+        api-origin="YOUR_SANDBOX_API_ORIGIN"
+        practice-area="trademark_registration"
+        jurisdiction="US-CA"
+        label="Talk to a trademark lawyer"
+      ></rhover-button>
+      <p id="rhover-status" role="status"></p>
+    </main>
+  </body>
+</html>

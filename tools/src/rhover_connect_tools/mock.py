@@ -24,7 +24,15 @@ Tests steer it through a small control API under ``/__mock/``:
 - ``POST /__mock/keep-refresh-tokens`` makes the token endpoint keep each
   refresh token instead of rotating it, answering a refresh without a new
   ``refresh_token`` (RFC 6749 section 6 allows both);
+- ``POST /__mock/embed`` configures the embed routes (``embed_mock.EmbedConfig.update``):
+  the app's origins and status, Website links, withdrawn script versions;
 - ``POST /__mock/reset`` clears faults, requests and state.
+
+It also serves the two browser routes of Rhover's web components
+(``/v1/embed/catalog``, ``/v1/embed/handoffs``, their CORS preflight) and a
+stand-in for the website page a handoff opens (``/start/{handoffId}``), see
+``embed_mock``; faults for them use the family ``embed`` and the operations
+``catalog`` and ``handoffs``, and ``{"delaySeconds": n}`` answers normally, late.
 
 It also plays the OAuth side a partner app signs people in with: Rhover's
 protected-resource metadata (``/.well-known/oauth-protected-resource/mcp``,
@@ -51,6 +59,7 @@ import re
 import secrets
 import socket
 import threading
+import time
 import uuid
 from collections import deque
 from datetime import UTC, datetime, timedelta
@@ -63,7 +72,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
-from . import openapi
+from . import embed_mock, openapi
 
 SIM_ORIGIN = "https://rhover.test"
 DOC_URI = "urn:rhover:partner-openapi"
@@ -229,9 +238,10 @@ def lawyer_card(profile_id: str, name: str, area: str, jurisdiction: str) -> dic
 class Handlers:
     """Operation handlers: (world, token, input) -> output."""
 
-    def __init__(self, world: World, mode: str) -> None:
+    def __init__(self, world: World, mode: str, embed: embed_mock.Embed) -> None:
         self.world = world
         self.mode = mode
+        self.embed = embed
 
     # -- catalog -----------------------------------------------------------
     def catalog(self, name: str, inp: dict, family: str) -> dict:
@@ -283,6 +293,17 @@ class Handlers:
                 "professions": ["lawyer"],
                 "requestsPerMinute": 600,
             }
+        if name == "handoff.create":
+            refused = self.embed.check_catalog_ids(inp, inp.get("profession", "lawyer"))
+            if refused:
+                error = refused[1]["error"]
+                field = {
+                    "profession_unavailable": "profession",
+                    "practice_area_unavailable": "practiceArea",
+                    "jurisdiction_unavailable": "jurisdiction",
+                }[error["reason"]]
+                raise Refusal(400, "invalid_input", error["recovery"], reason=error["reason"], field=field)
+            return self.embed.create({"kind": "partner", "channel": "link", "origin": None}, inp)
         return self.catalog(name, inp, "app")
 
     # -- person routes -----------------------------------------------------
@@ -673,7 +694,11 @@ class MockServer:
     def reset(self) -> None:
         with getattr(self, "lock", threading.Lock()):
             self.world = World()
-            self.handlers = Handlers(self.world, self.mode)
+            catalog = {"specialties": copy.deepcopy(SPECIALTIES), "jurisdictions": copy.deepcopy(JURISDICTIONS)}
+            self.embed = embed_mock.Embed(self.mode, catalog, NOW, iso)
+            if getattr(self, "httpd", None) is not None:
+                self.embed.website = self.url
+            self.handlers = Handlers(self.world, self.mode, self.embed)
             self.faults: dict[str, deque] = {}
             self.log: list[dict] = []
 
@@ -705,6 +730,16 @@ class MockServer:
                     with server.lock:
                         self.send(200, list(server.log), {})
                     return
+                if self.path.startswith("/v1/embed/"):
+                    self.send(*server.embed_answer("GET", self.path, dict(self.headers.items()), b""))
+                    return
+                with server.lock:
+                    page = server.embed.start_page(self.path)
+                    if page is not None:
+                        server.record(self.path, {k.lower(): v for k, v in self.headers.items()}, b"", method="GET")
+                if page is not None:
+                    self.send(*page)
+                    return
                 answer = server.oauth_get(self.path, dict(self.headers.items()))
                 self.send(*(answer or failure(404, "invalid_input", "No such route.")))
 
@@ -727,6 +762,14 @@ class MockServer:
                     return
                 if self.path == "/oauth/token":
                     self.send(*server.oauth_token(dict(self.headers.items()), raw))
+                    return
+                if self.path == "/__mock/embed":
+                    with server.lock:
+                        server.embed.config.update(json.loads(raw))
+                    self.send(200, {"ok": True}, {})
+                    return
+                if self.path.startswith("/v1/embed/"):
+                    self.send(*server.embed_answer("POST", self.path, dict(self.headers.items()), raw))
                     return
                 if self.path == "/__mock/faults":
                     spec = json.loads(raw)
@@ -753,10 +796,20 @@ class MockServer:
             do_DELETE = do_PUT
             do_PATCH = do_PUT
 
+            def do_OPTIONS(self) -> None:  # noqa: N802
+                lower = {k.lower(): v for k, v in self.headers.items()}
+                with server.lock:
+                    server.record(self.path, lower, b"", method="OPTIONS")
+                    self.send(*server.embed.preflight(self.path, lower))
+
             def send(self, status: int, body: Any, headers: dict) -> None:
-                data = json.dumps(body).encode() if status != 302 else b""
+                if isinstance(body, bytes):
+                    data = body
+                else:
+                    data = json.dumps(body).encode() if status not in (204, 302) and body is not None else b""
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json")
+                if "Content-Type" not in headers and data:
+                    self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
                 for k, v in headers.items():
                     self.send_header(k, v)
@@ -767,6 +820,7 @@ class MockServer:
         self.httpd.daemon_threads = True
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
+        self.embed.website = self.url
         return self.url
 
     @property
@@ -789,9 +843,17 @@ class MockServer:
         self.stop()
 
     # ---------------------------------------------------------------------
-    def record(self, path: str, headers: dict[str, str], raw: bytes, op: openapi.Operation | None = None) -> None:
+    def record(
+        self,
+        path: str,
+        headers: dict[str, str],
+        raw: bytes,
+        op: openapi.Operation | None = None,
+        method: str = "POST",
+    ) -> None:
         self.log.append(
             {
+                "method": method,
                 "path": path,
                 "headers": headers,
                 "body": raw.decode("utf-8", "replace"),
@@ -808,7 +870,7 @@ class MockServer:
             oauth = OAuth(self.world, self.url)
             if parts.path not in (PRM_PATH, ASM_PATH, "/oauth/authorize"):
                 return None
-            self.record(target, lower, b"")
+            self.record(target, lower, b"", method="GET")
             if parts.path == PRM_PATH:
                 body = oauth.protected_resource()
                 pointer = "paths/" + PRM_PATH.replace("/", "~1") + "/get/responses/200/content/application~1json/schema"
@@ -829,6 +891,21 @@ class MockServer:
                 return oauth_error(400, "invalid_request", "Send application/x-www-form-urlencoded.")
             form = dict(parse_qsl(raw.decode("utf-8", "replace")))
             return OAuth(self.world, self.url).token(form, lower)
+
+    def embed_answer(self, method: str, path: str, headers: dict[str, str], raw: bytes) -> tuple[int, Any, dict]:
+        """One request to the embed routes (``embed_mock``), with the queued fault of its route if any."""
+        lower = {k.lower(): v for k, v in headers.items()}
+        with self.lock:
+            self.record(path, lower, raw, method=method)
+            route = urlsplit(path).path.rsplit("/", 1)[-1]
+            queue = self.faults.get(f"embed:{route}") if method != "OPTIONS" else None
+            fault = queue.popleft() if queue else None
+        if fault is not None and "status" not in fault:
+            # {"delaySeconds": n}: answer normally, n seconds late (a slow network).
+            time.sleep(float(fault.get("delaySeconds", 0)))
+            fault = None
+        with self.lock:
+            return self.embed.answer(method, path, lower, raw, fault)
 
     def answer(self, path: str, headers: dict[str, str], authorization: list[str] | None, raw: bytes):
         """(status, body, headers) for one request, or None to drop the connection."""
@@ -997,7 +1074,8 @@ def synthesize(schema: Any, document: dict) -> Any:
     if kind == "string":
         if schema.get("format") in _STRINGS:
             return _STRINGS[schema["format"]]
-        for candidate in ("example", "a" * max(1, schema.get("minLength", 1)), "0" * 64, "US"):
+        candidates = ("example", "a" * max(1, schema.get("minLength", 1)), "0" * 64, "US", "hof_" + "0" * 43)
+        for candidate in candidates:
             pattern = schema.get("pattern")
             if (not pattern or re.search(pattern, candidate)) and len(candidate) >= schema.get("minLength", 0):
                 return candidate

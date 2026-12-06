@@ -19,12 +19,14 @@ plugin/                  the Agent Plugin (the package clients load)
 .claude-plugin/          Claude Code marketplace entry for plugin/
 openapi/                 Rhover's partner OpenAPI document (pinned), its source, the provisional overlay
 packages/sdk-js/         @rhover/sdk, the JavaScript and TypeScript SDK (src/generated/ is generated)
+packages/embed/          @rhover/embed, the web components and their hosted script (releases/ is written by rc-release)
+packages/react/          @rhover/react, React wrappers of the web components
 python/                  rhover, the Python SDK (src/rhover/_generated/ is generated)
-docs/                    SDK guides; their code blocks are the files in examples/
-examples/                runnable examples, listed in examples/examples.toml
+docs/                    SDK and web page guides; their code blocks are the files in examples/
+examples/                runnable examples, listed in examples/examples.toml; example pages in examples/embed/
 testdata/                fixed vectors shared by both SDKs' tests
 schemas/agent-plugins/   vendored canonical Agent Plugins JSON Schemas
-tools/                   rc-validate, rc-sdk (generation, mock, sync, compatibility) and rc-release
+tools/                   rc-validate, rc-sdk (generation, mock with the embed routes, sync, compatibility) and rc-release
 evals/                   scenarios, simulator, runner, grader (see evals/README.md)
 .github/workflows/       CI, evaluations, OpenAPI sync and release tagging
 ```
@@ -94,6 +96,34 @@ Rules that keep the SDKs honest:
 - The webhook scheme stays isolated in `webhooks/scheme.ts` and `rhover/webhooks/_scheme.py`, marked provisional,
   until Rhover approves D-285; its fixed vectors are in `testdata/webhooks/`.
 
+## Embeddable components
+
+`packages/embed` holds the custom elements and the hosted script built from them; `packages/react` wraps them. The
+browser tests need [uv](https://docs.astral.sh/uv/) (they start the mock) and Google Chrome, which they launch with its
+sandbox on:
+
+```sh
+npm run build                                    # every package, the hosted script included
+npm test --workspace @rhover/embed --workspace @rhover/react
+npm run test:browser --workspace @rhover/embed   # the example pages in Chrome: flows, axe, keyboard, CSP, quickstart
+uv run rc-release --target embed check           # the script equals its release file, every shown tag its hash
+npm run demo --workspace @rhover/embed           # the example pages in your own browser
+```
+
+Rules that keep the components honest:
+
+- A widget only starts a request on Rhover: it never lists, ranks or shows a lawyer, and sends only the publishable key
+  (or a Website link's public reference), its version and catalog ids. It refuses a secret key.
+- No cookies, storage, tracking, third-party requests, `innerHTML`, inline styles or `eval`: the script must keep
+  working under the strictest Content Security Policy with Trusted Types, and a full click flow must touch no storage,
+  cookie, beacon, `XMLHttpRequest`, `WebSocket` or `EventSource` (`csp.spec.ts`, in Chrome).
+- Rhover's start page gets no referrer, whatever the host page's referrer policy is (`flows.spec.ts`).
+- The hosted script stays under its size budget (`BUDGET_GZIP_BYTES` in `packages/embed/scripts/bundle.mjs`).
+- Example pages and documentation show the script's tag with the current version and its integrity hash;
+  `rc-release --target embed build` rewrites them, and the release check fails when one is stale.
+- The mock's embed routes (`tools/src/rhover_connect_tools/embed_mock.py`) follow Rhover's contract for them (D-284),
+  which Rhover's partner OpenAPI document does not describe.
+
 ## Try the plugin locally
 
 Chat with the plugin in Claude Code against the simulated Rhover server, with no Rhover account and nothing sent anywhere:
@@ -136,7 +166,8 @@ Runs use Claude Code signed in with a Claude subscription; the runner refuses AP
 - `Evals` runs the full suite nightly and either suite on manual dispatch, on Rhover's self-hosted runner, because evaluations need a Claude subscription signed in. It never runs on pull requests, and nothing an outside contributor does can start it. Before it can run, the owner must allow this repository on that runner's group, sign Claude Code in on the runner and set the repository variable `RHOVER_EVALS_RUNNER_READY` to `true`; until then it shows as skipped. Results stay on the runner, under `$HOME/rhover-evals/results` unless the repository variable `RHOVER_EVALS_RESULTS_DIR` names another directory; the public log shows only the gate verdict. Run the smoke suite yourself for each change to `plugin/` or `evals/` (see [Evaluations](#evaluations)).
 - The `SDKs` job of `CI` builds and tests both SDKs on the latest Node.js 22 with the oldest supported Python and on Node.js 24 with the newest Python (the SDK supports Node.js 22.12 or later; running the `.ts` examples directly needs 22.18), fails when the generated code is stale or the SDK surface breaks without the version bump it needs, and runs every documentation example against the mock.
 - `OpenAPI sync` runs nightly once the repository variable `RHOVER_OPENAPI_SYNC` is `true` (and on manual dispatch), on a GitHub-hosted runner: when Rhover's published partner document changes, it vendors it, regenerates and tests the SDKs and opens a pull request (see [`openapi/README.md`](openapi/README.md)). `RHOVER_OPENAPI_URL` may name another published document, such as the sandbox's.
-- `Release` runs on pushes to `main` that touch the plugin or the SDKs, on a GitHub-hosted runner, and tags new versions, see below.
+- The `Embed` job of `CI` builds the components, runs their unit tests and the release check, and runs the browser tests in Google Chrome (sandbox on) on a standard GitHub-hosted runner.
+- `Release` runs on pushes to `main` that touch the plugin, the SDKs or the components, on a GitHub-hosted runner, and tags new versions, see below.
 
 ## Releasing
 
@@ -157,7 +188,21 @@ uv run rc-release --target sdk check
 
 On merge the same workflow tags `sdk-v<version>`, after checking that the version files agree, the generated code is current and any breaking change since the last `sdk-v` tag came with the bump it needs. Both packages carry guards against accidental publishing until the owner's go-live release: `"private": true` in `packages/sdk-js/package.json` and the `Private :: Do Not Upload` classifier in `python/pyproject.toml`.
 
-Releases **publish nothing**: no npm or PyPI package, no plugin marketplace or directory submission and no GitHub release. Publishing and directory listings are separate, owner-approved steps after Rhover's production service is live. The package names `@rhover/sdk` and `rhover` are proposed, not reserved.
+The embeddable components, `@rhover/embed` and `@rhover/react`, share one version. Each version's hosted script is
+committed as `packages/embed/releases/<version>/rhover.js`, listed in `packages/embed/releases/manifest.json` with its
+integrity hash, and never changes once tagged: Rhover's website serves exactly that file at `/embed/v<version>/rhover.js`.
+
+```sh
+uv run rc-release --target embed bump minor   # version files, then build, write the release file and its hashes,
+                                              # and update every shown script tag
+uv run rc-release --target embed build        # after a source change, rebuild the untagged version's file
+uv run rc-release --target embed check
+```
+
+On merge the same workflow tags `embed-v<version>` with the file's address and integrity hash in the tag message. Both
+packages carry `"private": true` until go-live.
+
+Releases **publish nothing**: no npm or PyPI package, no CDN upload, no plugin marketplace or directory submission and no GitHub release. Publishing and directory listings are separate, owner-approved steps after Rhover's production service is live. The package names `@rhover/sdk`, `rhover`, `@rhover/embed` and `@rhover/react` are proposed, not reserved.
 
 ## Commit messages
 

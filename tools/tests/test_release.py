@@ -237,3 +237,114 @@ def test_declared_contract_version_must_match_the_documents(sdk_repo):
     assert sdk(sdk_repo, "generate") == 0
     assert declared_contracts(sdk_repo) == ("1", "1")
     assert release.main(["--repo", str(sdk_repo), "--target", "sdk", "check"]) == 0
+
+
+# -- the embeddable components ----------------------------------------------
+
+EMBED_FILES = [
+    "packages/embed/package.json",
+    "packages/embed/src/version.ts",
+    "packages/embed/releases",
+    "packages/react/package.json",
+    "package-lock.json",
+    "examples/embed/html/quickstart-snippet.html",
+    "docs/embed.md",
+]
+
+
+@pytest.fixture
+def embed_repo(tmp_path):
+    for rel in EMBED_FILES:
+        source, target = REPO / rel, tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, target)
+        else:
+            shutil.copy(source, target)
+    version = json.loads((REPO / "packages/embed/package.json").read_text())["version"]
+    built = tmp_path / release.EMBED_BUILT
+    built.parent.mkdir(parents=True)
+    shutil.copy(REPO / f"packages/embed/releases/{version}/rhover.js", built)
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "config", "user.name", "Test")
+    git(tmp_path, "config", "user.email", "test@example.com")
+    git(tmp_path, "config", "commit.gpgsign", "false")
+    git(tmp_path, "config", "tag.gpgsign", "false")
+    git(tmp_path, "add", "-f", ".")
+    git(tmp_path, "commit", "-qm", "init")
+    return tmp_path, version
+
+
+def test_embed_versions_agree_everywhere():
+    assert {v for _, v in release.embed_versions(REPO)} == {release.embed_version(REPO)[0]}
+    assert len(release.embed_versions(REPO)) == len(release.EMBED_VERSION_FILES)
+
+
+def test_embed_tag_flow_records_the_integrity_hash(embed_repo, capsys):
+    repo, version = embed_repo
+    assert release.check_embed(repo) == (f"embed-v{version}", None)
+    assert release.main(["--repo", str(repo), "--target", "embed", "tag"]) == 0
+    message = git(repo, "tag", "-l", "--format=%(contents)", f"embed-v{version}")
+    entry = json.loads((repo / release.EMBED_MANIFEST).read_text())["versions"][version]
+    assert f"Integrity: {entry['integrity']}" in message and f"/embed/v{version}/rhover.js" in message
+    assert release.main(["--repo", str(repo), "--target", "embed", "tag"]) == 0
+    assert "already released" in capsys.readouterr().out
+
+
+def test_a_released_script_never_changes(embed_repo):
+    repo, version = embed_repo
+    git(repo, "tag", "-a", f"embed-v{version}", "-m", "x")
+    script = repo / f"packages/embed/releases/{version}/rhover.js"
+    script.write_bytes(script.read_bytes() + b"\n")
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "does not match its entry" in problem
+    manifest = json.loads((repo / release.EMBED_MANIFEST).read_text())
+    manifest["versions"][version].update(release.file_hashes(script.read_bytes()))
+    (repo / release.EMBED_MANIFEST).write_text(json.dumps(manifest))
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "a released script never changes" in problem
+
+
+def test_an_untagged_version_must_be_what_the_sources_build(embed_repo):
+    repo, _ = embed_repo
+    built = repo / release.EMBED_BUILT
+    built.write_bytes(built.read_bytes() + b"//changed")
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "no longer build" in problem
+    built.unlink()
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "npm run build" in problem
+
+
+def test_a_tagged_version_must_still_be_what_the_sources_build(embed_repo):
+    repo, version = embed_repo
+    git(repo, "tag", "-a", f"embed-v{version}", "-m", "x")
+    assert release.check_embed(repo) == (f"embed-v{version}", None)
+    built = repo / release.EMBED_BUILT
+    built.write_bytes(built.read_bytes() + b"//changed")
+    _, problem = release.check_embed(repo)
+    assert problem == f"the sources changed since embed-v{version}: bump the version"
+    built.unlink()
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "npm run build" in problem
+
+
+def test_shown_script_tags_must_name_the_current_version_and_hash(embed_repo):
+    repo, version = embed_repo
+    doc = repo / "docs/embed.md"
+    doc.write_text(doc.read_text().replace(f"v{version}/rhover.js", "v0.0.9/rhover.js", 1))
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "docs/embed.md shows v0.0.9" in problem
+    integrity = json.loads((repo / release.EMBED_MANIFEST).read_text())["versions"][version]["integrity"]
+    assert release.sync_embed_snippets(repo, version, integrity) == ["docs/embed.md"]
+    assert release.check_embed(repo)[1] is None
+
+
+def test_embed_version_files_must_agree(embed_repo):
+    repo, version = embed_repo
+    react = repo / "packages/react/package.json"
+    react.write_text(react.read_text().replace(f'"@rhover/embed": "{version}"', '"@rhover/embed": "9.9.9"'))
+    _, problem = release.check_embed(repo)
+    assert problem is not None and "disagree" in problem
+    release.write_embed_version(repo, "0.2.0")
+    assert {v for _, v in release.embed_versions(repo)} == {"0.2.0"}

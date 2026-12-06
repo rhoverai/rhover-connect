@@ -13,6 +13,13 @@ name: CI
 # every documentation example run against that mock, the backward
 # compatibility of the SDK surface and the SDK release check.
 #
+# The Embed job builds the embeddable components (@rhover/embed, its hosted
+# script, @rhover/react), runs their unit tests, checks the script against its
+# release file and integrity hash (rc-release --target embed check), and runs
+# the examples and browser tests in Google Chrome, with Chrome's sandbox on,
+# against the local mock of the embed routes: flows, accessibility (axe),
+# keyboard, contrast, a strict Content Security Policy and the quickstart.
+#
 # It runs on standard GitHub-hosted runners, which are free for public
 # repositories, so pull requests (including from forks) never execute on
 # Rhover's own machines. The job holds no secrets and a read-only token.
@@ -121,3 +128,39 @@ jobs:
         run: uv run rc-sdk compat
       - name: SDK release check
         run: uv run rc-release --target sdk check
+  embed:
+    name: Embed (Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install
+        run: |
+          uv sync --locked
+          npm ci --ignore-scripts
+      - name: Build
+        run: npm run build
+      - name: Unit tests
+        run: npm test --workspace @rhover/embed --workspace @rhover/react
+      - name: Release file and integrity hash
+        run: uv run rc-release --target embed check
+      - name: Let Chrome start its sandbox
+        # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor, which
+        # Chrome's sandbox needs. Lifting that restriction on this throwaway runner keeps
+        # the browser sandbox on; the tests never run Chrome with --no-sandbox.
+        run: |
+          google-chrome --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Browser tests (Google Chrome)
+        env:
+          CI: "true"
+        run: npm run test:browser --workspace @rhover/embed

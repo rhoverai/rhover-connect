@@ -1,0 +1,29 @@
+/* The example sites' own look; nothing here is needed by Rhover's elements. */
+:root {
+  color-scheme: light dark;
+  --page: #ffffff;
+  --ink: #1d2330;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0e1a1e;
+    --ink: #eef2f6;
+  }
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font:
+    1rem / 1.6 Georgia,
+    "Times New Roman",
+    serif;
+}
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+h1 {
+  line-height: 1.2;
+}

@@ -22,6 +22,7 @@ from rhover import (
     UnavailableError,
     UnexpectedResponseError,
 )
+from rhover._generated.operations import APP_OPERATIONS
 
 
 def app(mock: Mock, **options: Any) -> Rhover:
@@ -44,6 +45,22 @@ def test_reads_the_app_and_the_catalog(mock: Mock) -> None:
         assert client.jurisdiction.list({"profession": "lawyer"})["profession"] == "lawyer"
         assert client.introduction.fee.list()["items"][0]["currency"] == "USD"
         assert client.call("app.get", {}) == me
+
+
+def test_creates_a_handoff_for_the_person_to_open(mock: Mock) -> None:
+    with app(mock) as client:
+        handoff = client.handoff.create({"practiceArea": "trademark_registration", "jurisdiction": "US-CA"})
+        assert handoff["handoffId"].startswith("hof_") and len(handoff["handoffId"]) == 47
+        assert handoff["url"] == f"{mock.url}/start/{handoff['handoffId']}"
+        assert handoff["expiresAt"].endswith("Z")
+        assert client.handoff.create()["handoffId"] != handoff["handoffId"]
+        assert APP_OPERATIONS["handoff.create"].provisional is True
+        with pytest.raises(InvalidInputError) as caught:
+            client.handoff.create({"practiceArea": "astrology"})
+        assert (caught.value.reason, caught.value.field) == ("practice_area_unavailable", "practiceArea")
+    sent = [r for r in mock.requests if r["path"] == "/v1/app/operations/handoff.create"]
+    assert json.loads(sent[0]["body"]) == {"practiceArea": "trademark_registration", "jurisdiction": "US-CA"}
+    assert "origin" not in sent[0]["headers"]
 
 
 def test_sends_the_key_the_contract_version_and_no_origin(mock: Mock) -> None:
