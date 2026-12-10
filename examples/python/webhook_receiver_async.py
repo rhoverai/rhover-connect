@@ -77,8 +77,8 @@ async def receive(path: str, headers: dict[str, str], body: bytes) -> int:
     return 204
 
 
-async def read_request(reader: asyncio.StreamReader) -> int | None:
-    """Read one request and answer its status (None: the sender sent nothing)."""
+async def read_request(reader: asyncio.StreamReader) -> tuple[str, dict[str, str], bytes] | int | None:
+    """Read one request: its path, headers and body, or the status that refuses it (None: the sender sent nothing)."""
     request = (await reader.readline()).decode("latin-1").split()
     if not request:
         return None
@@ -95,20 +95,21 @@ async def read_request(reader: asyncio.StreamReader) -> int | None:
         return 411 if request[0] == "POST" else 404
     if int(length) > MAX_BODY_BYTES:
         return 413  # too large to be a delivery: refused without reading or verifying anything
-    return await receive(request[1], headers, await reader.readexactly(int(length)))
+    return request[1], headers, await reader.readexactly(int(length))
 
 
 async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     """A minimal HTTP/1.1 server, one request per connection, so the example needs nothing but the SDK."""
     with closing(writer):
         try:
-            status = await asyncio.wait_for(read_request(reader), REQUEST_SECONDS)
+            request = await asyncio.wait_for(read_request(reader), REQUEST_SECONDS)
         except TimeoutError:
-            status = 408  # a sender that stalls is dropped
+            request = 408  # a sender that stalls is dropped
         except (asyncio.IncompleteReadError, ValueError):  # the sender hung up, or sent an overlong line
-            status = 400
-        if status is None:
+            request = 400
+        if request is None:
             return
+        status = request if isinstance(request, int) else await receive(*request)
         writer.write(
             f"HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode()
         )

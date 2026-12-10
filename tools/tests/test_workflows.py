@@ -10,8 +10,6 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = sorted((REPO / ".github/workflows").glob("*.yml"))
 APPLY = REPO / ".github/scripts/apply-openapi-sync.sh"
-# Commands that run this repository's code, its dependencies or anything built from a fetched document.
-RUNS_CODE = ("uv ", "uvx ", "npm ", "npx ", "node ", "python", "pip ", "pytest", "rc-", "make ")
 WRITES = {"write"}
 
 
@@ -68,12 +66,15 @@ def test_the_openapi_sync_never_runs_code_in_the_job_that_holds_the_write_token(
     assert writers == {"propose"}
     assert jobs["sync"]["permissions"] == {"contents": "read"}
     assert jobs["propose"]["needs"] == "sync"
-    for step in jobs["propose"]["steps"]:
-        uses = step.get("uses", "")
-        assert uses.split("@")[0] in ("", "actions/checkout", "actions/download-artifact"), uses
-        for line in step.get("run", "").splitlines():
-            command = line.strip()
-            assert not command.startswith(RUNS_CODE), f"the write job runs code: {command}"
+    # Exactly these steps: no setup, install or build step can join the job that holds the write token.
+    steps = [step.get("uses", "").split("@")[0] or step["name"] for step in jobs["propose"]["steps"]]
+    assert steps == [
+        "actions/checkout",
+        "actions/download-artifact",
+        "actions/download-artifact",
+        "Apply only the files a sync writes",
+        "Open or update the pull request",
+    ]
     # The sync job stages what the generator wrote before any regenerated code is built or run.
     names = [step.get("name", step.get("uses", "")) for step in jobs["sync"]["steps"]]
     assert names.index("Upload the staged files") < names.index("Build and test the regenerated SDKs")

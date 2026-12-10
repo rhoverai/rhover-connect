@@ -32,7 +32,6 @@ Rhover introduces a person to licensed lawyers who take requests through Rhover.
 
 - Never confirm, approve, sign in or enter codes for the person, and never ask for a password or code in chat.
 - Use only what the tools return. Never invent lawyers, prices, availability or outcomes.
-- Give the person only links that Rhover's own tools returned.
 - Only the person who needs the lawyer can approve a request. If they cannot act personally, stop and follow `introduction.guide`.
 - Generate a fresh random UUID `operationId` for each new action. Reuse it only to retry the identical call.
 - After an uncertain result, read `request.own.operation.get` or `request.own.list` before anything else. Never create a second request.
