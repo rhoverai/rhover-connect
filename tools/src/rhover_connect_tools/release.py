@@ -54,6 +54,12 @@ SDK_VERSION_FILES = [
     ("python/src/rhover/_version.py", r'(VERSION = ")([^"]*)(")'),
     ("package-lock.json", r'("packages/sdk-js": \{\s*"name": "@rhover/sdk",\s*"version": ")([^"]*)(")'),
     ("uv.lock", r'(name = "rhover"\nversion = ")([^"]*)("\nsource = \{ editable = "python" \})'),
+    # The install commands in the guides: from this repository, pinned to the release tag.
+    (
+        "docs/backend-rest.md",
+        r"(git clone --depth 1 --branch sdk-v)(\S+)( https://github\.com/rhoverai/rhover-connect\n)",
+    ),
+    ("docs/python.md", r'(git\+https://github\.com/rhoverai/rhover-connect@sdk-v)([^#"\s]+)(#subdirectory=python")'),
 ]
 
 

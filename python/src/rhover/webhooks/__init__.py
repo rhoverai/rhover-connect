@@ -35,6 +35,7 @@ A store of yours may keep ids longer than the ``ttl`` it receives.
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 import time
@@ -42,11 +43,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from .._errors import RhoverError
+from .._errors import ConfigurationError, RhoverError
 from . import _scheme
 
 __all__ = [
     "DEFAULT_TOLERANCE",
+    "MAX_TOLERANCE",
     "PROVISIONAL",
     "AsyncMemoryReplayStore",
     "AsyncReplayStore",
@@ -62,6 +64,8 @@ __all__ = [
 
 #: Seconds a delivery's timestamp may differ from now.
 DEFAULT_TOLERANCE = 300
+#: The largest ``tolerance`` that ``verify`` accepts: one hour.
+MAX_TOLERANCE = 3600
 #: True while the signing scheme awaits D-285.
 PROVISIONAL = _scheme.PROVISIONAL
 # Unix seconds: ASCII digits only, short enough for any real clock.
@@ -184,7 +188,7 @@ def verify(
     headers: Mapping[str, str],
     secret: str,
     *,
-    tolerance: int = DEFAULT_TOLERANCE,
+    tolerance: float = DEFAULT_TOLERANCE,
     replay_store: ReplayStore | None = None,
     now: float | None = None,
 ) -> WebhookDelivery:
@@ -193,11 +197,13 @@ def verify(
     ``payload`` is the raw body; ``headers`` the request's headers (any
     case); ``secret`` the endpoint's signing secret (``whsec_...``);
     ``replay_store`` where accepted ids are remembered (default
-    ``default_replay_store``, this process only).
+    ``default_replay_store``, this process only). ``tolerance`` is a number
+    of seconds above 0 and at most ``MAX_TOLERANCE``; anything else, such as
+    ``nan``, raises ``ConfigurationError`` rather than skipping a check.
     """
     delivery = _check(payload, headers, secret, tolerance, now)
     store = default_replay_store if replay_store is None else replay_store
-    if not store.claim(delivery.id, 2 * tolerance):
+    if not store.claim(delivery.id, math.ceil(2 * tolerance)):
         raise _replayed()
     return delivery
 
@@ -207,7 +213,7 @@ async def averify(
     headers: Mapping[str, str],
     secret: str,
     *,
-    tolerance: int = DEFAULT_TOLERANCE,
+    tolerance: float = DEFAULT_TOLERANCE,
     replay_store: AsyncReplayStore | None = None,
     now: float | None = None,
 ) -> WebhookDelivery:
@@ -217,15 +223,22 @@ async def averify(
     """
     delivery = _check(payload, headers, secret, tolerance, now)
     store = default_async_replay_store if replay_store is None else replay_store
-    if not await store.claim(delivery.id, 2 * tolerance):
+    if not await store.claim(delivery.id, math.ceil(2 * tolerance)):
         raise _replayed()
     return delivery
 
 
 def _check(
-    payload: bytes | str, headers: Mapping[str, str], secret: str, tolerance: int, now: float | None
+    payload: bytes | str, headers: Mapping[str, str], secret: str, tolerance: float, now: float | None
 ) -> WebhookDelivery:
-    """Every check but the replay store's: headers, secret, timestamp, signature and JSON."""
+    """Every check but the replay store's: settings, headers, secret, timestamp, signature and JSON."""
+    # Settings first: a mistake in them fails every call, not only some deliveries.
+    if not _finite(tolerance) or not 0 < tolerance <= MAX_TOLERANCE:
+        raise ConfigurationError(
+            f"tolerance must be a number of seconds above 0 and at most {MAX_TOLERANCE}, got {tolerance!r}."
+        )
+    if now is not None and not _finite(now):
+        raise ConfigurationError(f"now must be the time in Unix seconds, got {now!r}.")
     body = payload.encode() if isinstance(payload, str) else bytes(payload)
     lower = {k.lower(): v for k, v in headers.items()}
     msg_id = lower.get(_scheme.ID_HEADER)
@@ -252,6 +265,11 @@ def _check(
     except ValueError:
         raise WebhookVerificationError("invalid_payload", "The signed body is not JSON.") from None
     return WebhookDelivery(id=msg_id, timestamp=timestamp, payload=parsed)
+
+
+def _finite(value: Any) -> bool:
+    """A real number: ``nan`` or ``inf`` would switch the age and replay checks off without a word."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _replayed() -> WebhookVerificationError:

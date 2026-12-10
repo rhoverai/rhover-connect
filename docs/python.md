@@ -12,8 +12,11 @@ mock of the API built from Rhover's OpenAPI document.
 
 ## Install
 
+Rhover has published nothing to PyPI yet. Until this page says otherwise, install the SDK only from this repository,
+at its release tag:
+
 ```sh
-pip install rhover   # after Rhover publishes it; until then, install python/ from this repository
+pip install "rhover @ git+https://github.com/rhoverai/rhover-connect@sdk-v0.1.1#subdirectory=python"
 ```
 
 Python 3.11 or later. The only dependency is [httpx](https://www.python-httpx.org).
@@ -322,7 +325,11 @@ this one does with SQLite. Rhover repeats a delivery, with a fresh timestamp, un
 2xx to `replayed`, and `release` the id when handling an accepted delivery fails so the next attempt is accepted.
 Deduplication covers only repeats within twice the tolerance (10 minutes by default): if your answer is lost and Rhover
 repeats the delivery later, `verify` accepts it again, so keep your handling idempotent. A store of yours may keep ids
-longer than the `ttl` it receives.
+longer than the `ttl` it receives. `tolerance` must be a number above 0 and at most one hour (`MAX_TOLERANCE`); anything
+else, such as `nan`, raises `ConfigurationError` instead of quietly skipping a check.
+
+Your webhook address is open to anyone, so keep unsigned requests cheap, as the receivers below do: refuse a body
+larger than a delivery can be (64 KiB is generous) before reading it, and drop a sender that stalls.
 
 <!-- example: examples/python/webhook_receiver.py -->
 ```python
@@ -335,11 +342,16 @@ The signing scheme is provisional until Rhover approves design note D-285.
 import os
 import sqlite3
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from rhover import webhooks
 
 SECRET = os.environ["RHOVER_WEBHOOK_SECRET"]  # the endpoint's whsec_... signing secret
+# Anyone can reach this address, so nothing unsigned may cost much: a delivery holds ids and coarse states only
+# and is far smaller than this, and a sender that stalls is dropped.
+MAX_BODY_BYTES = 64 * 1024
+REQUEST_SECONDS = 10
 
 
 class SqliteReplayStore:
@@ -350,23 +362,31 @@ class SqliteReplayStore:
     """
 
     def __init__(self, path: str) -> None:
-        self.db = sqlite3.connect(path, isolation_level=None)
-        self.db.execute("CREATE TABLE IF NOT EXISTS webhook_ids (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
+        self.path = path
+        with closing(self.connect()) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS webhook_ids (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
+
+    def connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(self.path, isolation_level=None)  # one per call: requests run on their own threads
 
     def claim(self, id: str, ttl: int) -> bool:
         now = int(time.time())
-        self.db.execute("DELETE FROM webhook_ids WHERE expires_at <= ?", (now,))
-        added = self.db.execute("INSERT OR IGNORE INTO webhook_ids (id, expires_at) VALUES (?, ?)", (id, now + ttl))
-        return added.rowcount == 1
+        with closing(self.connect()) as db:
+            db.execute("DELETE FROM webhook_ids WHERE expires_at <= ?", (now,))
+            added = db.execute("INSERT OR IGNORE INTO webhook_ids (id, expires_at) VALUES (?, ?)", (id, now + ttl))
+            return added.rowcount == 1
 
     def release(self, id: str) -> None:
-        self.db.execute("DELETE FROM webhook_ids WHERE id = ?", (id,))
+        with closing(self.connect()) as db:
+            db.execute("DELETE FROM webhook_ids WHERE id = ?", (id,))
 
 
 replay_store = SqliteReplayStore(os.environ.get("RHOVER_WEBHOOK_DB", "rhover-webhooks.sqlite"))
 
 
 class Receiver(BaseHTTPRequestHandler):
+    timeout = REQUEST_SECONDS  # a sender that stalls is dropped; other requests are not kept waiting meanwhile
+
     def answer(self, status: int) -> None:
         self.send_response(status)
         self.end_headers()
@@ -375,8 +395,15 @@ class Receiver(BaseHTTPRequestHandler):
         if self.path != "/webhooks/rhover":
             self.answer(404)
             return
+        length = self.headers.get("Content-Length")
+        if length is None or not (length.isascii() and length.isdigit()):
+            self.answer(411 if length is None else 400)
+            return
+        if int(length) > MAX_BODY_BYTES:
+            self.answer(413)  # too large to be a delivery: refused without reading or verifying anything
+            return
         # The raw body, exactly as received: parsing and re-serializing would break the signature.
-        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        body = self.rfile.read(int(length))
         try:
             delivery = webhooks.verify(body, dict(self.headers.items()), SECRET, replay_store=replay_store)
         except webhooks.WebhookVerificationError as refused:
@@ -392,7 +419,7 @@ class Receiver(BaseHTTPRequestHandler):
         self.answer(204)
 
 
-HTTPServer(("127.0.0.1", int(os.environ.get("PORT", "3000"))), Receiver).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT", "3000"))), Receiver).serve_forever()
 ```
 
 An asyncio receiver (FastAPI, Starlette, or plain `asyncio` as here) awaits `webhooks.averify`: the same checks, with
@@ -417,6 +444,11 @@ from http import HTTPStatus
 from rhover import webhooks
 
 SECRET = os.environ["RHOVER_WEBHOOK_SECRET"]  # the endpoint's whsec_... signing secret
+# Anyone can reach this address, so nothing unsigned may cost much: a delivery holds ids and coarse states only
+# and is far smaller than this, and a sender that stalls is dropped.
+MAX_BODY_BYTES = 64 * 1024
+MAX_HEADERS = 100
+REQUEST_SECONDS = 10
 
 
 class SqliteReplayStore:
@@ -475,22 +507,41 @@ async def receive(path: str, headers: dict[str, str], body: bytes) -> int:
     return 204
 
 
+async def read_request(reader: asyncio.StreamReader) -> int | None:
+    """Read one request and answer its status (None: the sender sent nothing)."""
+    request = (await reader.readline()).decode("latin-1").split()
+    if not request:
+        return None
+    headers: dict[str, str] = {}
+    while (line := await reader.readline()).strip():
+        if len(headers) >= MAX_HEADERS:
+            return 431
+        name, _, value = line.decode("latin-1").partition(":")
+        headers[name.strip().lower()] = value.strip()
+    length = headers.get("content-length")
+    if len(request) != 3 or (length is not None and not (length.isascii() and length.isdigit())):
+        return 400
+    if length is None:
+        return 411 if request[0] == "POST" else 404
+    if int(length) > MAX_BODY_BYTES:
+        return 413  # too large to be a delivery: refused without reading or verifying anything
+    return await receive(request[1], headers, await reader.readexactly(int(length)))
+
+
 async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     """A minimal HTTP/1.1 server, one request per connection, so the example needs nothing but the SDK."""
     with closing(writer):
-        request = (await reader.readline()).decode("latin-1").split()
-        if not request:
-            return
-        headers = {}
-        while (line := await reader.readline()).strip():
-            name, _, value = line.decode("latin-1").partition(":")
-            headers[name.strip().lower()] = value.strip()
-        length = headers.get("content-length", "0")
-        if len(request) != 3 or not (length.isascii() and length.isdigit()):
+        try:
+            status = await asyncio.wait_for(read_request(reader), REQUEST_SECONDS)
+        except TimeoutError:
+            status = 408  # a sender that stalls is dropped
+        except (asyncio.IncompleteReadError, ValueError):  # the sender hung up, or sent an overlong line
             status = 400
-        else:
-            status = await receive(request[1], headers, await reader.readexactly(int(length)))
-        writer.write(f"HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\nContent-Length: 0\r\n\r\n".encode())
+        if status is None:
+            return
+        writer.write(
+            f"HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode()
+        )
         await writer.drain()
 
 

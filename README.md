@@ -10,7 +10,7 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 | [`.claude-plugin/`](.claude-plugin) | A Claude Code marketplace entry for the same plugin (Claude Code reads its own plugin format). |
 | [`.agents/plugins/`](.agents/plugins) | A repository marketplace for the same plugin, read by ChatGPT desktop and Codex. |
 | [`submission/`](submission) | Settings for the OpenAI plugin directory package (sign-in scopes, review cases), which the release tool builds and checks offline. |
-| [`evals/`](evals) | The evaluation harness: 87 public scenarios, a simulated Rhover MCP server, a Claude Code runner and the metrics. |
+| [`evals/`](evals) | The evaluation harness: 88 public scenarios, a simulated Rhover MCP server, a Claude Code runner and the metrics. |
 | [`packages/sdk-js/`](packages/sdk-js) | **`@rhover/sdk`**, the JavaScript and TypeScript SDK (server-side, no runtime dependencies). |
 | [`python/`](python) | **`rhover`**, the Python SDK (synchronous and `asyncio`). |
 | [`packages/embed/`](packages/embed) | **`@rhover/embed`**, the embeddable web components and their hosted script (one file per version, with its integrity hash). |
@@ -104,7 +104,7 @@ website's hosting of the script are built but not live, and nothing is published
 
 ## Evaluations
 
-The skills are measured against 87 realistic scenarios: 34 where the plugin should take part, 33 near misses where it should not, and 20 multi-turn hiring and follow-up conversations with a simulated person. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
+The skills are measured against 88 realistic scenarios: 34 where the plugin should take part, 33 near misses where it should not, and 21 multi-turn hiring and follow-up conversations with a simulated person. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
 
 ## Contributing and security
 

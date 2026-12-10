@@ -35,7 +35,10 @@ uv run rc-sdk compat --base origin/main --report-only                           
 
 The `OpenAPI sync` workflow does the first nightly once the repository variable `RHOVER_OPENAPI_SYNC` is `true` (and on
 manual dispatch): when the published document differs, it regenerates, runs the SDK tests and the compatibility check,
-and opens a pull request. It tests the regenerated SDKs against the mock built from the new document only. The plan's
+and opens a pull request. It tests the regenerated SDKs against the mock built from the new document only. The
+generators refuse a document whose schema names or contract version are not plain names, and the job that opens the
+pull request runs none of the regenerated code: it applies only the files a sync writes
+(`.github/scripts/apply-openapi-sync.sh`). The plan's
 sync from a rhover-go release tag, with SDK contract tests against Rhover's sandbox, is not built: no public sandbox
 exists yet and its release snapshots are not published, so neither could be honest today. The workflow carries a
 disabled sandbox contract-test step to switch on once both exist. CI fails on any pull request whose generated code is

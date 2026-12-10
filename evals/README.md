@@ -11,7 +11,7 @@ Every run compares two arms:
 
 | Piece | Where | What it does |
 |---|---|---|
-| Scenarios | [`scenarios/`](scenarios) | 87 public scenarios: 34 should-use, 33 should-not (near misses), 20 multi-turn workflows. 22 of them (8, 8, 6) form the smoke suite. Single-turn scenarios carry a fixed train or validation split for tuning skill descriptions. |
+| Scenarios | [`scenarios/`](scenarios) | 88 public scenarios: 34 should-use, 33 should-not (near misses), 21 multi-turn workflows. 22 of them (8, 8, 6) form the smoke suite. Single-turn scenarios carry a fixed train or validation split for tuning skill descriptions. |
 | Simulator | [`simulator.py`](src/rhover_evals/simulator.py) | Serves Rhover's recorded tool list ([`fixtures/tools.json`](fixtures/tools.json)) over MCP Streamable HTTP on a loopback port and answers calls from a small fictional world. Nothing reaches Rhover. |
 | Runner | [`runner.py`](src/rhover_evals/runner.py), [`claude.py`](src/rhover_evals/claude.py) | Drives Claude Code headless (`claude -p`) with the plugin loaded through the repository's Claude Code marketplace entry, isolated from the operator's own plugins, settings and connectors. |
 | Simulated person | [`people.py`](src/rhover_evals/people.py) | Plays the person in workflow scenarios from a persona and a consent policy, seeing only what the assistant wrote. |
@@ -36,7 +36,7 @@ Claude Code must be installed and signed in with a Claude subscription (`claude 
 ```sh
 uv run rhover-evals check                               # scenario files only, no model calls
 uv run rhover-evals run --suite smoke --arm both        # 22 scenarios, both arms (about 44 sessions)
-uv run rhover-evals run --suite full --arm both         # 87 scenarios, both arms
+uv run rhover-evals run --suite full --arm both         # 88 scenarios, both arms
 uv run rhover-evals run --ids wf-stop-request --arm skill
 uv run rhover-evals regrade evals/runs/<run>            # grade stored transcripts again
 uv run rhover-evals try                                 # chat with the plugin yourself

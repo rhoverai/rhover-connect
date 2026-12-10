@@ -29,8 +29,17 @@ test key against production, and never sends a credential over plain `http` exce
 
 ## Install
 
+Rhover has published nothing to npm yet. Until this page says otherwise, install the SDK only from this repository,
+built at its release tag:
+
 ```sh
-npm install @rhover/sdk   # after Rhover publishes it; until then, build packages/sdk-js from this repository
+git clone --depth 1 --branch sdk-v0.1.1 https://github.com/rhoverai/rhover-connect
+cd rhover-connect
+npm ci --ignore-scripts
+npm run build --workspace @rhover/sdk
+npm pack --workspace @rhover/sdk        # writes rhover-sdk-<version>.tgz here
+cd ../your-app
+npm install ../rhover-connect/rhover-sdk-*.tgz
 ```
 
 The SDK supports Node 22.12 or later, and CI tests it on the latest Node 22 and Node 24. Running the `.ts` examples
@@ -312,11 +321,15 @@ over shared storage, as this one does with SQLite:
 // Receive Rhover webhooks: verify each delivery before trusting it, and skip repeats of one already handled.
 // verify skips repeats within twice its tolerance (10 minutes); keep handling idempotent for later ones.
 // The signing scheme is provisional until Rhover approves design note D-285.
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { webhooks } from "@rhover/sdk";
 
 const secret = process.env.RHOVER_WEBHOOK_SECRET ?? ""; // the endpoint's whsec_... signing secret
+// Anyone can reach this address, so nothing unsigned may cost much: a delivery holds ids and coarse states only
+// and is far smaller than this, and a sender that stalls is dropped.
+const MAX_BODY_BYTES = 64 * 1024;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 // Accepted delivery ids, in a database every process of the receiver shares and that survives
 // restarts (the SDK's default store is this process's memory only). Any SQL database works the
@@ -335,17 +348,39 @@ const replayStore: webhooks.ReplayStore = {
   },
 };
 
-createServer(async (req, res) => {
+/** The raw body, or null when it is larger than a delivery can be (declared so, or found so while reading). */
+async function readBody(req: IncomingMessage): Promise<Buffer | null> {
+  if (Number(req.headers["content-length"] ?? 0) > MAX_BODY_BYTES) return null;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+createServer({ requestTimeout: REQUEST_TIMEOUT_MS, connectionsCheckingInterval: 1000 }, async (req, res) => {
   if (req.method !== "POST" || req.url !== "/webhooks/rhover") {
     res.writeHead(404).end();
     return;
   }
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  let body: Buffer | null;
+  try {
+    body = await readBody(req);
+  } catch {
+    return; // the sender hung up before finishing: nobody is left to answer
+  }
+  if (body === null) {
+    // Too large to be a delivery: refuse it without reading the rest or verifying anything.
+    res.writeHead(413, { Connection: "close" }).end(() => req.destroy());
+    return;
+  }
   let delivery: webhooks.WebhookDelivery;
   try {
     // The raw body, exactly as received: parsing and re-serializing would break the signature.
-    delivery = await webhooks.verify({ payload: Buffer.concat(chunks), headers: req.headers, secret, replayStore });
+    delivery = await webhooks.verify({ payload: body, headers: req.headers, secret, replayStore });
   } catch (error) {
     if (error instanceof webhooks.WebhookVerificationError && error.reason === "replayed") {
       res.writeHead(204).end(); // already accepted: acknowledge it, do nothing again
@@ -370,4 +405,9 @@ twice that, so a captured delivery cannot be replayed at any time. Rhover repeat
 until your endpoint answers 2xx: answer 2xx to `replayed`, and `release` the id when handling an accepted delivery
 fails so the next attempt is accepted. Deduplication covers only repeats within twice the tolerance (10 minutes by
 default): if your answer is lost and Rhover repeats the delivery later, `verify` accepts it again, so keep your
-handling idempotent. A store of yours may keep ids longer than the `ttlSeconds` it receives.
+handling idempotent. A store of yours may keep ids longer than the `ttlSeconds` it receives. `toleranceSeconds` must be
+a number above 0 and at most one hour (`MAX_TOLERANCE_SECONDS`); anything else, such as `NaN` from an unset environment
+variable, throws a `ConfigurationError` instead of quietly skipping a check.
+
+Your webhook address is open to anyone, so keep unsigned requests cheap, as the receiver above does: refuse a body
+larger than a delivery can be (64 KiB is generous) before reading it, and drop a sender that stalls.

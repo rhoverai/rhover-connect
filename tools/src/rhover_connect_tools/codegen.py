@@ -11,8 +11,11 @@ SDKs name and shape every operation the same way:
   compares between versions.
 
 Text from the document (descriptions) only ever lands in comments and
-docstrings, escaped; names are checked against strict patterns. A document
-cannot inject code into the SDKs.
+docstrings, escaped. Everything written as code is checked first: operation
+names, schema names (also where a ``$ref`` names one) and the contract version
+against strict patterns in ``openapi.py``, property names here. A document
+cannot inject code into the SDKs or their package metadata; the tests feed the
+generators hostile documents to keep it so.
 """
 
 from __future__ import annotations
@@ -49,8 +52,9 @@ SURFACE_OUT = Path("openapi/sdk-surface.json")
 JS_PACKAGE = Path("packages/sdk-js/package.json")
 PY_PROJECT = Path("python/pyproject.toml")
 PY_CONTRACT = re.compile(r'^\[tool\.rhover\]\ncontract-version = "[^"\n]*"$', re.MULTILINE)
-TS_IDENT = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
-PY_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# Used with fullmatch: `$` would also accept a name that ends in a line break.
+TS_IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+PY_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # Members the hand-written clients define; a namespace root may not shadow one.
 PAGINATE_DOC = '        """Every item of a cursor-paginated operation, following ``cursor`` while ``hasMore``."""'
 RESERVED_ROOTS = {"call", "follow", "paginate", "mode", "baseUrl", "base_url", "close", "aclose", "constructor"}
@@ -113,7 +117,7 @@ def ts_comment(text: str, indent: str) -> list[str]:
 
 
 def ts_key(name: str) -> str:
-    return name if TS_IDENT.match(name) else json.dumps(name)
+    return name if TS_IDENT.fullmatch(name) else json.dumps(name)
 
 
 def ts_type(t: Type, indent: str = "") -> str:
@@ -154,7 +158,7 @@ def ts_namespaces(tree: dict, family: str, indent: str) -> list[str]:
     inner = indent + "  "
     for key in sorted(tree):
         node = tree[key]
-        if not PY_IDENT.match(key):
+        if not PY_IDENT.fullmatch(key):
             raise SchemaError(f"{family}: name segment {key!r} is not an identifier")
         if isinstance(node, Operation):
             prefix = type_prefix(node)
@@ -356,7 +360,7 @@ def py_typeddict(t: Object, name: str, types: PyTypes, doc: str = "") -> None:
     for p in t.props:
         ann = py_type(p.type, name + pascal(p.name), types)
         fields.append((p, ann if p.required else f"NotRequired[{ann}]"))
-    functional = any(not PY_IDENT.match(p.name) or keyword.iskeyword(p.name) for p, _ in fields)
+    functional = any(not PY_IDENT.fullmatch(p.name) or keyword.iskeyword(p.name) for p, _ in fields)
     lines: list[str] = []
     if functional:
         body = ", ".join(f"{json.dumps(p.name)}: {ann}" for p, ann in fields)

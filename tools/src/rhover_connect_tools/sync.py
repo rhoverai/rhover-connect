@@ -43,11 +43,24 @@ class Result:
         }
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect: the document is read from the address given and nowhere else."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]  # noqa: ANN001, ANN201
+        raise ValueError(f"the upstream document URL answered a redirect (HTTP {code}); give its final address")
+
+
 def fetch(url: str, timeout: float = 30) -> bytes:
     if not url.startswith("https://"):
         raise ValueError("the upstream document URL must be https")
+    return _read(url, timeout)
+
+
+def _read(url: str, timeout: float) -> bytes:
+    """The body at ``url``, at most ``MAX_BYTES``, following no redirect (one could lead to plain http)."""
     request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "rhover-connect-sync"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (https checked above)
+    opener = urllib.request.build_opener(_NoRedirect)
+    with opener.open(request, timeout=timeout) as response:  # noqa: S310 (fetch allows https only)
         data = response.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError(f"the upstream document is larger than {MAX_BYTES} bytes")

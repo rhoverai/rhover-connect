@@ -7,11 +7,16 @@ The signing scheme is provisional until Rhover approves design note D-285.
 import os
 import sqlite3
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from rhover import webhooks
 
 SECRET = os.environ["RHOVER_WEBHOOK_SECRET"]  # the endpoint's whsec_... signing secret
+# Anyone can reach this address, so nothing unsigned may cost much: a delivery holds ids and coarse states only
+# and is far smaller than this, and a sender that stalls is dropped.
+MAX_BODY_BYTES = 64 * 1024
+REQUEST_SECONDS = 10
 
 
 class SqliteReplayStore:
@@ -22,23 +27,31 @@ class SqliteReplayStore:
     """
 
     def __init__(self, path: str) -> None:
-        self.db = sqlite3.connect(path, isolation_level=None)
-        self.db.execute("CREATE TABLE IF NOT EXISTS webhook_ids (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
+        self.path = path
+        with closing(self.connect()) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS webhook_ids (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
+
+    def connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(self.path, isolation_level=None)  # one per call: requests run on their own threads
 
     def claim(self, id: str, ttl: int) -> bool:
         now = int(time.time())
-        self.db.execute("DELETE FROM webhook_ids WHERE expires_at <= ?", (now,))
-        added = self.db.execute("INSERT OR IGNORE INTO webhook_ids (id, expires_at) VALUES (?, ?)", (id, now + ttl))
-        return added.rowcount == 1
+        with closing(self.connect()) as db:
+            db.execute("DELETE FROM webhook_ids WHERE expires_at <= ?", (now,))
+            added = db.execute("INSERT OR IGNORE INTO webhook_ids (id, expires_at) VALUES (?, ?)", (id, now + ttl))
+            return added.rowcount == 1
 
     def release(self, id: str) -> None:
-        self.db.execute("DELETE FROM webhook_ids WHERE id = ?", (id,))
+        with closing(self.connect()) as db:
+            db.execute("DELETE FROM webhook_ids WHERE id = ?", (id,))
 
 
 replay_store = SqliteReplayStore(os.environ.get("RHOVER_WEBHOOK_DB", "rhover-webhooks.sqlite"))
 
 
 class Receiver(BaseHTTPRequestHandler):
+    timeout = REQUEST_SECONDS  # a sender that stalls is dropped; other requests are not kept waiting meanwhile
+
     def answer(self, status: int) -> None:
         self.send_response(status)
         self.end_headers()
@@ -47,8 +60,15 @@ class Receiver(BaseHTTPRequestHandler):
         if self.path != "/webhooks/rhover":
             self.answer(404)
             return
+        length = self.headers.get("Content-Length")
+        if length is None or not (length.isascii() and length.isdigit()):
+            self.answer(411 if length is None else 400)
+            return
+        if int(length) > MAX_BODY_BYTES:
+            self.answer(413)  # too large to be a delivery: refused without reading or verifying anything
+            return
         # The raw body, exactly as received: parsing and re-serializing would break the signature.
-        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        body = self.rfile.read(int(length))
         try:
             delivery = webhooks.verify(body, dict(self.headers.items()), SECRET, replay_store=replay_store)
         except webhooks.WebhookVerificationError as refused:
@@ -64,4 +84,4 @@ class Receiver(BaseHTTPRequestHandler):
         self.answer(204)
 
 
-HTTPServer(("127.0.0.1", int(os.environ.get("PORT", "3000"))), Receiver).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT", "3000"))), Receiver).serve_forever()

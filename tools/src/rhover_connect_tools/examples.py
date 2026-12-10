@@ -12,7 +12,11 @@ the sandbox: ``RHOVER_SECRET_KEY``, ``RHOVER_BASE_URL`` and, for person
 examples, ``RHOVER_ACCESS_TOKEN`` and ``RHOVER_CLIENT_ID``. A webhook receiver
 example is started, sent one correctly signed delivery (it must answer 2xx),
 the same delivery again (2xx, and handled only once) and one tampered delivery
-(it must answer 400), then stopped. A sign-in example (``kind = "oauth-app"``)
+(it must answer 400), then stopped. Its address is open to anyone, so it must
+also stay cheap to reach: it answers that signed delivery while another
+connection sits idle with its body unsent, and it refuses a body over 64 KiB
+(announced, or sent without an announced length) and a malformed length before
+reading or verifying anything. A sign-in example (``kind = "oauth-app"``)
 is started and walked through as a browser would: ``/connect`` must redirect to
 the mock's authorization server, which redirects back to the example's
 callback with a code; the callback must answer 2xx (and 400 for a state it did
@@ -226,7 +230,10 @@ def _run_receiver(repo: Path, cmd: list[str], env: dict) -> str | None:
         try:
             if problem:
                 return f"the receiver: {problem}"
-            problem = _deliver(f"http://127.0.0.1:{port}/webhooks/rhover", secret)
+            # Opened first and left open: a sender that stalls must not keep real deliveries waiting.
+            with _open_request(port, b"Content-Length: 1000\r\n"):
+                problem = _deliver(f"http://127.0.0.1:{port}/webhooks/rhover", secret)
+            problem = problem or _refuses_what_is_no_delivery(port)
         finally:
             out = _stop(proc)
         if problem:
@@ -237,6 +244,56 @@ def _run_receiver(repo: Path, cmd: list[str], env: dict) -> str | None:
             sys.stdout.write(out)
             return f"the delivery was handled {len(handled)} times, not once"
         return None
+
+
+# The largest body a receiver example reads: a delivery holds ids and coarse states only.
+RECEIVER_MAX_BODY = 64 * 1024
+
+
+def _open_request(port: int, headers: bytes) -> socket.socket:
+    """Connect and send the head of a webhook POST, with no body."""
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    sock.sendall(b"POST /webhooks/rhover HTTP/1.1\r\nHost: 127.0.0.1\r\n" + headers + b"\r\n")
+    return sock
+
+
+def _status(sock: socket.socket, wait: float = 10) -> int | None:
+    """The status the receiver answered on this connection, or None when it has not answered within ``wait``."""
+    sock.settimeout(wait)
+    data = b""
+    try:
+        while b"\r\n" not in data:
+            chunk = sock.recv(1024)
+            if not chunk:
+                break
+            data += chunk
+    except OSError:
+        return None
+    parts = data.split(b" ", 2)
+    return int(parts[1]) if len(parts) >= 2 and parts[1].isdigit() else None
+
+
+def _refuses_what_is_no_delivery(port: int) -> str | None:
+    """Unsigned requests must cost the receiver nothing: too large or malformed ones are refused unread."""
+    with _open_request(port, b"Content-Length: 1000000000\r\n") as huge:
+        status = _status(huge)
+        if status != 413:
+            return f"a request announcing a 1 GB body got {status}, not 413 before any of it was sent"
+    with _open_request(port, b"Content-Length: -1\r\n") as negative:
+        status = _status(negative)
+        if status not in (400, 411):
+            return f"a request with a negative Content-Length got {status}, not 400"
+    with _open_request(port, b"Transfer-Encoding: chunked\r\n") as unannounced:
+        # A body of unannounced length: refused at once, or as soon as it passes the limit.
+        status = _status(unannounced, wait=0.5)
+        if status is None:
+            size = RECEIVER_MAX_BODY + 1
+            # Exactly one byte over, so the receiver has read all that was sent when it answers.
+            unannounced.sendall(f"{size:x}\r\n".encode() + b"x" * size)
+            status = _status(unannounced)
+        if status not in (411, 413):
+            return f"a body of unannounced length over the limit got {status}, not 411 or 413"
+    return None
 
 
 def _deliver(url: str, secret: str) -> str | None:

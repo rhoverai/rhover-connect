@@ -29,11 +29,13 @@
  * receives.
  */
 
-import { RhoverError } from "../errors.js";
+import { ConfigurationError, RhoverError } from "../errors.js";
 import * as scheme from "./scheme.js";
 
 /** Seconds a delivery's timestamp may differ from now. */
 export const DEFAULT_TOLERANCE_SECONDS = 300;
+/** The largest `toleranceSeconds` that `verify` accepts: one hour. */
+export const MAX_TOLERANCE_SECONDS = 3600;
 /** True while the signing scheme awaits D-285. */
 export const PROVISIONAL = scheme.PROVISIONAL;
 
@@ -124,6 +126,11 @@ export interface VerifyOptions {
   headers: HeadersLike;
   /** The endpoint's signing secret (`whsec_...`). */
   secret: string;
+  /**
+   * Seconds a delivery's timestamp may differ from now (default 300): a number above 0 and at most
+   * `MAX_TOLERANCE_SECONDS`. Anything else, such as `NaN` from an unset environment variable, is a
+   * `ConfigurationError`, never a check that is silently skipped.
+   */
   toleranceSeconds?: number;
   /** Where accepted ids are remembered (default `defaultReplayStore`, this process only). */
   replayStore?: ReplayStore;
@@ -141,8 +148,30 @@ function header(headers: HeadersLike, name: string): string | undefined {
   return undefined;
 }
 
+/** The tolerance to check with; a value that would switch the age or replay check off is refused. */
+function checkTolerance(value: unknown): number {
+  if (value === undefined) return DEFAULT_TOLERANCE_SECONDS;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > MAX_TOLERANCE_SECONDS) {
+    throw new ConfigurationError(
+      `toleranceSeconds must be a number of seconds above 0 and at most ${MAX_TOLERANCE_SECONDS}, got ${String(value)}.`,
+    );
+  }
+  return value;
+}
+
+function checkNow(value: unknown): number {
+  if (value === undefined) return Math.floor(Date.now() / 1000);
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new ConfigurationError(`now must be the time in Unix seconds, got ${String(value)}.`);
+  }
+  return value;
+}
+
 /** Check a delivery's signature, timestamp and id, record the id, and return the delivery parsed. */
 export async function verify(options: VerifyOptions): Promise<WebhookDelivery> {
+  // Settings first: a mistake in them fails every call, not only some deliveries.
+  const tolerance = checkTolerance(options.toleranceSeconds);
+  const now = checkNow(options.now);
   const body = typeof options.payload === "string" ? new TextEncoder().encode(options.payload) : options.payload;
   const id = header(options.headers, scheme.ID_HEADER);
   const stamp = header(options.headers, scheme.TIMESTAMP_HEADER);
@@ -163,8 +192,6 @@ export async function verify(options: VerifyOptions): Promise<WebhookDelivery> {
     throw new WebhookVerificationError("invalid_timestamp", "The webhook-timestamp is not Unix seconds.");
   }
   const timestamp = Number.parseInt(stamp, 10);
-  const now = options.now ?? Math.floor(Date.now() / 1000);
-  const tolerance = options.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS;
   if (timestamp < now - tolerance) {
     throw new WebhookVerificationError("timestamp_too_old", "The delivery is too old; it may be a replay.");
   }
@@ -181,7 +208,7 @@ export async function verify(options: VerifyOptions): Promise<WebhookDelivery> {
     throw new WebhookVerificationError("invalid_payload", "The signed body is not JSON.");
   }
   const store = options.replayStore ?? defaultReplayStore;
-  if (!(await store.claim(id, 2 * tolerance))) {
+  if (!(await store.claim(id, Math.ceil(2 * tolerance)))) {
     throw new WebhookVerificationError("replayed", "This delivery was already accepted; answer 2xx and skip it.");
   }
   return { id, timestamp, payload };

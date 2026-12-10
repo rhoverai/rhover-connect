@@ -18,6 +18,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+import keyword
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,7 +62,11 @@ VALUE_KEYWORDS = {
 }
 # Keywords allowed inside an ``allOf`` member that only adds conditions.
 CONDITION_KEYWORDS = {"if", "then", "else", "not", "required", "description"}
-OPERATION_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
+OPERATION_NAME = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
+# Schema names and the contract version are written into the generated SDK code
+# as they are, so they must be plain names: a document cannot put code there.
+SCHEMA_NAME = re.compile(r"[A-Z][A-Za-z0-9]{0,63}")
+CONTRACT_VERSION = re.compile(r"[0-9]{1,4}")
 
 
 class SchemaError(ValueError):
@@ -128,6 +133,15 @@ class Any_:
 Type = Prim | Literal | Array | Object | Map | Union | Ref | Any_
 
 
+def check_schema_name(name: Any, where: str) -> str:
+    """A components/schemas name the generators may write as a type name, or SchemaError."""
+    if not isinstance(name, str) or not SCHEMA_NAME.fullmatch(name) or keyword.iskeyword(name):
+        raise SchemaError(
+            f"{where}: schema name {name!r} must be a capitalized name of letters and digits (at most 64)"
+        )
+    return name
+
+
 def parse_schema(schema: Any, where: str) -> Type:
     """Turn one JSON Schema into the type model."""
     if schema is True or schema == {}:
@@ -139,7 +153,7 @@ def parse_schema(schema: Any, where: str) -> Type:
         ref = schema["$ref"]
         if not ref.startswith("#/components/schemas/") or keys - {"$ref", "description"}:
             raise SchemaError(f"{where}: only plain $ref to #/components/schemas/ is supported, got {schema!r}")
-        return Ref(ref.rsplit("/", 1)[1])
+        return Ref(check_schema_name(ref.rsplit("/", 1)[1], where))
     if "allOf" in schema:
         for i, member in enumerate(schema["allOf"]):
             extra = set(member) - CONDITION_KEYWORDS
@@ -378,7 +392,7 @@ def build(base: dict, overlays: list[tuple[str, dict]] | None = None) -> Api:
     document, duplicates, provisional = merge(base, overlays or [])
     components = document.get("components", {})
     schemas = {
-        name: parse_schema(schema, f"components/schemas/{name}")
+        check_schema_name(name, "components/schemas"): parse_schema(schema, f"components/schemas/{name}")
         for name, schema in components.get("schemas", {}).items()
     }
     operations = []
@@ -401,6 +415,8 @@ def build(base: dict, overlays: list[tuple[str, dict]] | None = None) -> Api:
     contract = components.get("parameters", {}).get("ContractVersion1", {}).get("schema", {}).get("const")
     if contract is None:
         raise SchemaError("components/parameters/ContractVersion1 must carry the contract version as const")
+    if isinstance(contract, bool) or not CONTRACT_VERSION.fullmatch(str(contract)):
+        raise SchemaError(f"the contract version must be a whole number of at most four digits, got {contract!r}")
     failure = components.get("schemas", {}).get("Failure")
     if failure is None:
         raise SchemaError("components/schemas/Failure is missing")
@@ -411,7 +427,7 @@ def build(base: dict, overlays: list[tuple[str, dict]] | None = None) -> Api:
 def _operation(path: str, family: str, op: dict, components: dict, provisional: bool) -> Operation:
     name = path.rsplit("/", 1)[1]
     where = f"paths/{path}/post"
-    if not OPERATION_NAME.match(name):
+    if not OPERATION_NAME.fullmatch(name):
         raise SchemaError(f"{where}: operation name {name!r} is not dotted lowercase")
     schemes = sorted({k for req in op.get("security", []) for k in req})
     if len(schemes) != 1 or schemes[0] not in SECURITY_SCHEMES:

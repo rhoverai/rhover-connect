@@ -17,6 +17,8 @@ from rhover_connect_tools.release import main as release_main
 from rhover_connect_tools.validate import check_mcp, load_schemas, validate_plugin
 
 REPO = Path(__file__).resolve().parents[2]
+# The package takes the plugin's version, whatever it is now.
+ZIP = f"rhover-{json.loads((REPO / 'plugin/plugin.json').read_text())['version']}.zip"
 SCHEMAS = REPO / "schemas" / "agent-plugins"
 
 
@@ -275,7 +277,7 @@ def read_zip(path):
 
 def test_build_is_deterministic(built, tmp_path):
     again = submission.build(REPO, tmp_path)
-    assert built.name == "rhover-0.1.0.zip"
+    assert built.name == ZIP
     assert again.read_bytes() == built.read_bytes()
 
 
@@ -516,9 +518,9 @@ def test_checker_rejects_what_is_not_a_zip(tmp_path):
 def test_release_cli_builds_and_checks_offline(tmp_path, capsys):
     assert release_main(["--repo", str(REPO), "--target", "openai", "build", "--out", str(tmp_path)]) == 0
     out = capsys.readouterr().out
-    assert "OK: rhover-0.1.0.zip" in out and "Nothing was uploaded." in out
-    assert (tmp_path / "rhover-0.1.0.zip").is_file()
-    assert release_main(["--repo", str(REPO), "--target", "openai", "check", str(tmp_path / "rhover-0.1.0.zip")]) == 0
+    assert f"OK: {ZIP}" in out and "Nothing was uploaded." in out
+    assert (tmp_path / ZIP).is_file()
+    assert release_main(["--repo", str(REPO), "--target", "openai", "check", str(tmp_path / ZIP)]) == 0
     assert release_main(["--repo", str(REPO), "--target", "openai", "check"]) == 0
     assert "built in a temporary directory" in capsys.readouterr().out
 
