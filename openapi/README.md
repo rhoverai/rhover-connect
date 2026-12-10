@@ -33,6 +33,8 @@ uv run rc-sdk sync --file /path/to/partner.json --commit <40-hex source commit> 
 uv run rc-sdk compat --base origin/main --report-only                           # what changed for SDK users
 ```
 
+`--url` takes the document's final `https` address: the fetch refuses redirects.
+
 The `OpenAPI sync` workflow does the first nightly once the repository variable `RHOVER_OPENAPI_SYNC` is `true` (and on
 manual dispatch): when the published document differs, it regenerates, runs the SDK tests and the compatibility check,
 and opens a pull request. It tests the regenerated SDKs against the mock built from the new document only. The
