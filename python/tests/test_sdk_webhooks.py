@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from conftest import REPO
-from rhover import webhooks
+from rhover import ConfigurationError, webhooks
 from rhover.webhooks import _scheme
 
 FIXTURE = json.loads((REPO / "testdata/webhooks/standard-webhooks-v1.json").read_text())
@@ -31,6 +31,36 @@ Verify = Callable[..., webhooks.WebhookDelivery]
 def verify(request: pytest.FixtureRequest) -> Verify:
     """Each check runs through both entry points: the synchronous one and the asyncio one."""
     return webhooks.verify if request.param == "verify" else averify
+
+
+class RecordingStore:
+    """A replay store for both entry points that records what it was asked to remember."""
+
+    def __init__(self) -> None:
+        self.claimed: list[tuple[str, int]] = []
+
+    def claim(self, id: str, ttl: int) -> Any:
+        self.claimed.append((id, ttl))
+        return _Answer(True)
+
+    def release(self, id: str) -> Any:
+        return _Answer(None)
+
+
+class _Answer:
+    """A value that is also awaitable, so one store serves ``verify`` and ``averify``."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __bool__(self) -> bool:
+        return bool(self.value)
+
+    def __await__(self) -> Any:
+        async def get() -> Any:
+            return self.value
+
+        return get().__await__()
 
 
 def headers(v: dict[str, Any]) -> dict[str, str]:
@@ -81,6 +111,37 @@ def test_replays_and_future_timestamps(now: int, reason: str, verify: Verify) ->
 def test_tolerance(verify: Verify) -> None:
     delivery = verify(V["payload"], headers(V), V["secret"], now=V["timestamp"] + 900, tolerance=1000)
     assert delivery.id == V["id"]
+
+
+@pytest.mark.parametrize(
+    "tolerance", [float("nan"), float("inf"), 0, -300, webhooks.MAX_TOLERANCE + 1, "300", None, True]
+)
+def test_a_tolerance_that_would_switch_the_checks_off_is_refused(verify: Verify, tolerance: Any) -> None:
+    """Not a number compares false with everything: the age check and the replay store would both pass."""
+    store = RecordingStore()
+    for _ in range(2):  # an old delivery, sent twice: neither attempt may be accepted
+        with pytest.raises(ConfigurationError, match="tolerance"):
+            verify(
+                V["payload"],
+                headers(V),
+                V["secret"],
+                now=V["timestamp"] + 3 * 365 * 86400,
+                tolerance=tolerance,
+                replay_store=store,
+            )
+    assert store.claimed == []
+
+
+@pytest.mark.parametrize("now", [float("nan"), float("inf"), "soon"])
+def test_a_clock_that_is_not_a_time_is_refused(verify: Verify, now: Any) -> None:
+    with pytest.raises(ConfigurationError, match="now"):
+        verify(V["payload"], headers(V), V["secret"], now=now, replay_store=RecordingStore())
+
+
+def test_the_store_is_given_whole_seconds(verify: Verify) -> None:
+    store = RecordingStore()
+    verify(V["payload"], headers(V), V["secret"], now=V["timestamp"], tolerance=0.75, replay_store=store)
+    assert store.claimed == [(V["id"], 2)]
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { webhooks } from "../src/index.js";
+import { ConfigurationError, webhooks } from "../src/index.js";
 import * as scheme from "../src/webhooks/scheme.js";
 
 interface Vector {
@@ -89,6 +89,41 @@ describe("verify", () => {
     expect((await webhooks.verify({ ...base, now: v.timestamp + 900, toleranceSeconds: 1000, ...fresh() })).id).toBe(
       v.id,
     );
+  });
+
+  it("refuses a tolerance that would switch the checks off", async () => {
+    const base = { payload: v.payload, headers: headersOf(v), secret: v.secret };
+    // Not a number compares false with everything: the age check and the replay store would both pass.
+    const unset = Number(undefined); // what Number(process.env.UNSET) gives
+    for (const toleranceSeconds of [unset, Infinity, 0, -300, webhooks.MAX_TOLERANCE_SECONDS + 1, "300", null]) {
+      const claimed: string[] = [];
+      const replayStore = { claim: (id: string) => claimed.push(id) > 0, release: () => undefined };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        // An old delivery, sent twice: neither attempt may be accepted.
+        const result = webhooks.verify({
+          ...base,
+          now: v.timestamp + 3 * 365 * 86400,
+          toleranceSeconds: toleranceSeconds as number,
+          replayStore,
+        });
+        await expect(result).rejects.toBeInstanceOf(ConfigurationError);
+        await expect(result).rejects.toThrow(/toleranceSeconds/);
+      }
+      expect(claimed).toEqual([]);
+    }
+  });
+
+  it("refuses a clock that is not a time, and gives the store whole seconds", async () => {
+    const base = { payload: v.payload, headers: headersOf(v), secret: v.secret };
+    for (const now of [Number.NaN, Infinity, "soon"]) {
+      await expect(webhooks.verify({ ...base, now: now as number, ...fresh() })).rejects.toBeInstanceOf(
+        ConfigurationError,
+      );
+    }
+    const ttls: number[] = [];
+    const replayStore = { claim: (_id: string, ttl: number) => ttls.push(ttl) > 0, release: () => undefined };
+    await webhooks.verify({ ...base, now: v.timestamp, toleranceSeconds: 0.75, replayStore });
+    expect(ttls).toEqual([2]);
   });
 
   it("refuses missing headers, a bad secret and a bad timestamp", async () => {

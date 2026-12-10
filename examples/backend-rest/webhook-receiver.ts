@@ -1,11 +1,15 @@
 // Receive Rhover webhooks: verify each delivery before trusting it, and skip repeats of one already handled.
 // verify skips repeats within twice its tolerance (10 minutes); keep handling idempotent for later ones.
 // The signing scheme is provisional until Rhover approves design note D-285.
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { webhooks } from "@rhover/sdk";
 
 const secret = process.env.RHOVER_WEBHOOK_SECRET ?? ""; // the endpoint's whsec_... signing secret
+// Anyone can reach this address, so nothing unsigned may cost much: a delivery holds ids and coarse states only
+// and is far smaller than this, and a sender that stalls is dropped.
+const MAX_BODY_BYTES = 64 * 1024;
+const REQUEST_TIMEOUT_MS = 10_000;
 
 // Accepted delivery ids, in a database every process of the receiver shares and that survives
 // restarts (the SDK's default store is this process's memory only). Any SQL database works the
@@ -24,17 +28,39 @@ const replayStore: webhooks.ReplayStore = {
   },
 };
 
-createServer(async (req, res) => {
+/** The raw body, or null when it is larger than a delivery can be (declared so, or found so while reading). */
+async function readBody(req: IncomingMessage): Promise<Buffer | null> {
+  if (Number(req.headers["content-length"] ?? 0) > MAX_BODY_BYTES) return null;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+createServer({ requestTimeout: REQUEST_TIMEOUT_MS, connectionsCheckingInterval: 1000 }, async (req, res) => {
   if (req.method !== "POST" || req.url !== "/webhooks/rhover") {
     res.writeHead(404).end();
     return;
   }
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  let body: Buffer | null;
+  try {
+    body = await readBody(req);
+  } catch {
+    return; // the sender hung up before finishing: nobody is left to answer
+  }
+  if (body === null) {
+    // Too large to be a delivery: refuse it without reading the rest or verifying anything.
+    res.writeHead(413, { Connection: "close" }).end(() => req.destroy());
+    return;
+  }
   let delivery: webhooks.WebhookDelivery;
   try {
     // The raw body, exactly as received: parsing and re-serializing would break the signature.
-    delivery = await webhooks.verify({ payload: Buffer.concat(chunks), headers: req.headers, secret, replayStore });
+    delivery = await webhooks.verify({ payload: body, headers: req.headers, secret, replayStore });
   } catch (error) {
     if (error instanceof webhooks.WebhookVerificationError && error.reason === "replayed") {
       res.writeHead(204).end(); // already accepted: acknowledge it, do nothing again

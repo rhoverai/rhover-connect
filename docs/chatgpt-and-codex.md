@@ -42,7 +42,7 @@ Confirm or change it before building a package for submission. Changing it chang
 ```sh
 uv run rc-release --target openai build    # writes dist/openai/rhover-<version>.zip and checks it
 uv run rc-release --target openai check    # builds in a temporary directory and checks (what CI runs)
-uv run rc-release --target openai check dist/openai/rhover-0.1.0.zip   # check an existing ZIP
+uv run rc-release --target openai check dist/openai/rhover-<version>.zip   # check an existing ZIP
 ```
 
 The ZIP holds the portable package from `plugin/`, byte for byte, except two files:

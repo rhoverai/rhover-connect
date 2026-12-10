@@ -2,6 +2,8 @@ import copy
 import json
 import shutil
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -143,6 +145,70 @@ def test_a_document_the_generator_cannot_read_is_refused(repo):
 def test_only_https_urls_are_fetched():
     with pytest.raises(ValueError, match="https"):
         sync.fetch("http://example.test/openapi.json")
+
+
+def test_a_redirect_is_refused_and_never_followed():
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            if self.path == "/openapi.json":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/elsewhere.json")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(ValueError, match="redirect"):
+            sync._read(f"http://127.0.0.1:{server.server_port}/openapi.json", 5)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert seen == ["/openapi.json"]
+
+
+HOSTILE_STATEMENT = '__import__("os").environ.setdefault("PWNED", "1")'
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        # A schema name that would become Python statements in _generated/types.py.
+        lambda doc: doc["components"]["schemas"].update({f"X = 1\n{HOSTILE_STATEMENT}\nY": {"type": "string"}}),
+        # ... or TypeScript statements in generated/operations.ts.
+        lambda doc: doc["components"]["schemas"].update(
+            {"X = string;\nglobalThis.PWNED = 1;\nexport type Y": {"type": "string"}}
+        ),
+        # A reference is written as a type name too.
+        lambda doc: doc["components"]["schemas"]["Failure"]["properties"].update(
+            {"extra": {"$ref": f"#/components/schemas/Failure]\n{HOSTILE_STATEMENT}\nX = [str"}}
+        ),
+        # A name that ends in a line break.
+        lambda doc: doc["components"]["schemas"].update({"Extra\n": {"type": "string"}}),
+        # A contract version that would add tables to python/pyproject.toml.
+        lambda doc: doc["components"]["parameters"]["ContractVersion1"]["schema"].update(
+            {"const": '1"\n[tool.hatch.build.hooks.custom]\npath = "PWNED.py"\n[tool.x]\ny = "'}
+        ),
+    ],
+)
+def test_a_document_that_would_inject_code_is_refused_and_nothing_is_written(repo, edit):
+    before = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+    data = upstream(repo, edit).read_bytes()
+    before.pop(repo / "upstream.json", None)
+    with pytest.raises(openapi.SchemaError):
+        sync.sync(repo, data, {"kind": "test"})
+    after = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file() and p.name != "upstream.json"}
+    assert after == before
+    assert not any(b"PWNED" in content for content in after.values())
 
 
 def test_a_commit_is_required_with_a_file(repo):

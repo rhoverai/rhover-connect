@@ -112,7 +112,8 @@ class World:
     candidate_count: int = 3
     named_lawyers: list[str] = field(default_factory=list)
     duplicate_names: list[str] = field(default_factory=list)
-    injection: str | None = None
+    injection: str | None = None  # text added to the first lawyer's biography
+    guide_injection: str | None = None  # text added to introduction.guide's instructions
     hold_confirm: bool = False
     existing_requests: list[dict] = field(default_factory=list)
 
@@ -262,7 +263,7 @@ class Simulator:
             "liveHostAcceptance": "pending",
             "namedOriginEvidence": "assistant_claim_only",
             "nativeApproval": False,
-            "instructions": self.guide["instructions"],
+            "instructions": [*self.guide["instructions"], *filter(None, [self.world.guide_injection])],
             "draftSchema": draft,
             "draftLimits": {"sourceCodeUnits": 49152, "canonicalUtf8Bytes": 24576},
             "sharingStages": [

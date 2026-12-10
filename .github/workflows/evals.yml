@@ -1,13 +1,23 @@
 name: Evals
 # Scenario evaluations with Claude Code: the full suite nightly and either
 # suite on manual dispatch. They spend a Claude subscription's allowance only
-# (never API billing), so they run on Rhover's self-hosted runner, where a
-# maintainer has signed Claude Code in. Nothing an outside contributor can do
-# starts this job: there is no pull_request trigger, a schedule runs only on
-# the default branch, and dispatch needs write access. It also runs only once
-# the owner has allowed this repository on that runner and set the repository
-# variable RHOVER_EVALS_RUNNER_READY to true; until then it is skipped and
-# shows as skipped. Results stay on the runner, under $HOME/rhover-evals/results
+# (never API billing), so they run on a self-hosted runner where a maintainer
+# has signed Claude Code in. This workflow has no pull_request trigger, a
+# schedule runs only on the default branch, and dispatch needs write access.
+#
+# Which workflows may use a self-hosted runner is decided by its runner group,
+# not by this file, and this repository is public. So before this job is
+# switched on, the owner must:
+# 1. create a runner group for it alone, restricted to this workflow file on
+#    the default branch (the group's selected-workflows setting:
+#    rhoverai/rhover-connect/.github/workflows/evals.yml@refs/heads/main), with
+#    a runner that serves nothing else and holds only the Claude sign-in;
+# 2. point runs-on below at that group;
+# 3. require approval for workflow runs of all outside contributors;
+# 4. set the repository variable RHOVER_EVALS_RUNNER_READY to true.
+# This repository is never added to a runner group that other repositories or
+# other workflows use. Until the variable is set the job is skipped and shows
+# as skipped. Results stay on the runner, under $HOME/rhover-evals/results
 # unless the repository variable RHOVER_EVALS_RESULTS_DIR names another
 # directory: the public log shows the gate verdict, not the metrics or
 # transcripts.
@@ -36,6 +46,7 @@ jobs:
     name: Evals (${{ github.event_name == 'schedule' && 'full' || inputs.suite || 'smoke' }})
     if: github.repository == 'rhoverai/rhover-connect' && vars.RHOVER_EVALS_RUNNER_READY == 'true'
     runs-on:
+      # To be replaced by the restricted group of step 1 above before the job is switched on.
       group: mac-ci-m6
       labels: [self-hosted, macOS, ARM64, ci-light]
     timeout-minutes: ${{ github.event_name == 'schedule' && 300 || 90 }}

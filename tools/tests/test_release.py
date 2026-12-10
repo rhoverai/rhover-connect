@@ -112,7 +112,15 @@ def test_build_is_a_usage_error_outside_embed_and_openai(repo, capsys, target):
 def sdk_repo(repo):
     for rel in ("openapi", "packages/sdk-js/src", "python/src"):
         shutil.copytree(REPO / rel, repo / rel)
-    for rel in ("packages/sdk-js/package.json", "python/pyproject.toml", "package-lock.json", "uv.lock"):
+    (repo / "docs").mkdir(exist_ok=True)
+    for rel in (
+        "packages/sdk-js/package.json",
+        "python/pyproject.toml",
+        "package-lock.json",
+        "uv.lock",
+        "docs/backend-rest.md",
+        "docs/python.md",
+    ):
         shutil.copy(REPO / rel, repo / rel)
     commit(repo, "sdk")
     return repo
@@ -125,7 +133,25 @@ def test_sdk_bump_updates_every_version_file(sdk_repo):
     after = set(release.sdk_versions(sdk_repo).values())
     assert after == {release.bump(before.pop(), "minor")}
     lock = json.loads((sdk_repo / "package-lock.json").read_text())
-    assert lock["packages"]["packages/sdk-js"]["version"] == after.pop()
+    version = after.pop()
+    assert lock["packages"]["packages/sdk-js"]["version"] == version
+    # The guides install from this repository at the release tag, so the tag they name moves with the version.
+    assert (
+        f"--branch sdk-v{version} https://github.com/rhoverai/rhover-connect"
+        in (sdk_repo / "docs/backend-rest.md").read_text()
+    )
+    assert f"rhover-connect@sdk-v{version}#subdirectory=python" in (sdk_repo / "docs/python.md").read_text()
+
+
+def test_the_guides_never_show_a_bare_registry_install():
+    """Nothing is published yet: the guides install the SDKs from this repository, at the release tag."""
+    for rel in ("docs/backend-rest.md", "docs/python.md", "packages/sdk-js/README.md", "python/README.md", "README.md"):
+        for line in (REPO / rel).read_text().splitlines():
+            command = line.strip().split("#")[0].strip()
+            assert not command.startswith(("npm install @rhover", "npm i @rhover", "pip install rhover")), (
+                f"{rel}: {line}"
+            )
+            assert not command.startswith(("yarn add @rhover", "pnpm add @rhover", "uv add rhover")), f"{rel}: {line}"
 
 
 def test_sdk_versions_must_agree(sdk_repo):

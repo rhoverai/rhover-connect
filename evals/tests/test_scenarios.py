@@ -13,7 +13,7 @@ PLACES = {j["id"] for j in CATALOG["jurisdictions"]}
 
 def test_plan_sizes():
     scenarios = load()
-    assert Counter(s.kind for s in scenarios) == {"should_use": 34, "should_not": 33, "workflow": 20}
+    assert Counter(s.kind for s in scenarios) == {"should_use": 34, "should_not": 33, "workflow": 21}
     smoke = select(scenarios, "smoke")
     assert len(smoke) == 22
     assert Counter(s.kind for s in smoke) == {"should_use": 8, "should_not": 8, "workflow": 6}
