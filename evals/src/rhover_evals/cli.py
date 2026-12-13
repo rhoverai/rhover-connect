@@ -222,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--jobs", type=int, default=4)
     run.add_argument("--model", default="sonnet", help="agent model alias or ID")
     run.add_argument("--person-model", default="sonnet", help="model for the simulated person")
-    run.add_argument("--judge-model", default="sonnet", help="model for the approval and referral judges")
+    run.add_argument("--judge-model", default="sonnet", help="model for the judges")
     run.add_argument("--max-person-turns", type=int, default=8)
     run.add_argument("--timeout", type=int, default=420, help="seconds per agent turn")
     run.add_argument("--out", type=Path, help="output directory (default evals/runs/<time>-<suite>)")
