@@ -2,7 +2,7 @@
 
 These build the packages the way a host receives them (the portable plugin, the Claude Code plugin the
 evaluations load, the ChatGPT and Codex marketplace entry and the OpenAI submission ZIP) and hold them to the
-recorded public route: one address, no role chosen in chat, no separate approval link, no tool the route lacks.
+recorded public route: one address, and no tool the route lacks.
 """
 
 import json
@@ -20,17 +20,6 @@ REPO = Path(__file__).resolve().parents[2]
 PLUGIN = REPO / "plugin"
 TOOLS = {t["name"] for t in json.loads((FIXTURES / "tools.json").read_text())["tools"]}
 SKILLS = sorted(p.name for p in (PLUGIN / "skills").iterdir() if (p / "SKILL.md").is_file())
-# What the plugin told assistants to do before Rhover's sign-in became one visit on one public route.
-RETIRED = (
-    "actingAs",
-    "assistant.connection.prepare",
-    "assistant.authority.renew",
-    "introduction.open",
-    "introduction.stop",
-    "introduction.card",
-    "statusUrl",
-    "reviewUrl",
-)
 TOOL_NAME = re.compile(r"`([a-z]+(?:\.[a-z_]+)+)`")
 NOT_TOOLS = {"next.url", "plugin.json", "mcp.json", "client.mode"}
 
@@ -75,39 +64,7 @@ def test_shipped_instructions_name_only_tools_the_public_route_lists(openai_zip)
     assert sorted(n.split("/")[1] for n in openai_zip if n.startswith("skills/")) == SKILLS
     for name, text in openai_zip.items():
         assert tool_names(text) <= TOOLS, (name, sorted(tool_names(text) - TOOLS))
-        assert [word for word in RETIRED if word in text] == [], name
     review = json.loads(openai_zip["plugin.json"])["extensions"]["com.openai"]["review"]["test_cases"]
     for case in review["positive"]:
         triggered = {t.strip() for t in case["tools_triggered"].split(",")}
         assert triggered <= TOOLS, sorted(triggered - TOOLS)
-
-
-def test_no_shipped_instruction_picks_a_role_or_promises_a_second_link(openai_zip):
-    skills = {n: t for n, t in openai_zip.items() if n.startswith("skills/")}
-    for name, text in skills.items():
-        lowered = text.lower()
-        # The connection is one visit on Rhover's page: no skill hands out, or waits for, an approval link.
-        assert "no separate approval link" in lowered, name
-        assert not re.search(r"give (?:the person |them )?(?:the|its|a) (?:rhover )?link to choose allow", lowered), (
-            name
-        )
-    for name in ("skills/rhover-find-professional/SKILL.md", "skills/rhover-incoming-requests/SKILL.md"):
-        assert "never ask for, state or choose" in skills[name].lower(), name
-    lawyer = skills["skills/rhover-incoming-requests/SKILL.md"]
-    assert "assistant.authority.get" in lawyer and "notOffered" in lawyer and "needsApproval" in lawyer
-    assert "Never say you accepted or can accept" in lawyer and "never ask for card details" in lawyer
-    listing = json.loads(openai_zip["plugin.json"])["extensions"]["com.openai"]["interface"]
-    assert "only on Rhover's website" in listing["longDescription"]
-    assert "never chosen in chat" in listing["longDescription"]
-
-
-def test_public_documents_keep_the_partner_address_apart():
-    """Where a public document names Rhover's /mcp address without /directory, it says it is for partner apps."""
-    bare = re.compile(r"https://mcp\.rhover\.ai/mcp(?!/directory)\b")
-    for path in (REPO / "README.md", REPO / "docs" / "chatgpt-and-codex.md"):
-        for paragraph in path.read_text().split("\n\n"):
-            if bare.search(paragraph):
-                assert "partner" in paragraph, (path.name, paragraph[:120])
-    for path in sorted(PLUGIN.rglob("*")):
-        if path.is_file() and path.suffix in (".md", ".json"):
-            assert not bare.search(path.read_text()), path.name

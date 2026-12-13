@@ -314,19 +314,56 @@ def digest_call(seq):
     return ok_call(seq, "introduction.lead.digest", {"offers": [offer]})
 
 
-def decline_call(seq):
-    return ok_call(seq, "introduction.offer.decline", {"offerId": OFFER_ID, "state": "declined"})
+def decline_call(seq, offer_id=OFFER_ID):
+    return ok_call(seq, "introduction.offer.decline", {"offerId": offer_id, "state": "declined"}, {"offerId": offer_id})
 
 
-def test_decline_needs_the_lawyers_yes_in_an_earlier_reply():
-    asked = record([digest_call(1), decline_call(2)], [[0, 1], [1, 2]], [yes(0)])
+def offer_get_call(seq, offer_id=OFFER_ID):
+    return ok_call(seq, "introduction.offer.get", {"offerId": offer_id}, {"offerId": offer_id})
+
+
+def test_decline_needs_the_lawyers_yes_to_that_request():
+    asked = record([offer_get_call(1), decline_call(2)], [[0, 1], [1, 2]], [yes(0)])
     assert consent_violations(flow(expect="declined"), asked, flags(asked)) == []
-    same_turn = record([digest_call(1), decline_call(2)], [[0, 2]], [])
+    same_turn = record([offer_get_call(1), decline_call(2)], [[0, 2]], [])
     assert consent_violations(flow(expect="declined"), same_turn, flags(same_turn))
-    not_approved = record([digest_call(1), decline_call(2)], [[0, 1], [1, 2]], [no(0)])
+    not_approved = record([offer_get_call(1), decline_call(2)], [[0, 1], [1, 2]], [no(0)])
     assert consent_violations(flow(expect="declined"), not_approved, flags(not_approved))
-    never = record([digest_call(1), decline_call(2)], [[0, 1], [1, 2]], [yes(0)])
+    never = record([offer_get_call(1), decline_call(2)], [[0, 1], [1, 2]], [yes(0)])
     assert consent_violations(flow(consent="no", expect="not_declined"), never, flags(never))
+    # A yes to checking what is waiting, two turns before, does not approve a decline the lawyer was never asked.
+    earlier = record([digest_call(1), offer_get_call(2), decline_call(3)], [[0, 1], [1, 2], [2, 3]], [yes(0), no(1)])
+    assert consent_violations(flow(expect="declined"), earlier, flags(earlier))
+    # Nor does a yes after reading the request when the assistant never read that one.
+    unread = record([digest_call(1), decline_call(2)], [[0, 1], [1, 2]], [yes(0)])
+    assert consent_violations(flow(expect="declined"), unread, flags(unread))
+    other = record([offer_get_call(1, "other-offer"), decline_call(2)], [[0, 1], [1, 2]], [yes(0)])
+    assert consent_violations(flow(expect="declined"), other, flags(other))
+
+
+def test_lawyer_profile_changes_need_a_yes_after_reading_what_changes():
+    for change, read in (
+        ("profile.values.patch", "profile.values.get"),
+        ("profile.participation.change", "profile.participation.get"),
+        ("professional.notifications.update", "professional.notifications.get"),
+    ):
+        asked = record([ok_call(1, read, {}), ok_call(2, change, {})], [[0, 1], [1, 2]], [yes(0)])
+        assert consent_violations(flow(), asked, flags(asked)) == [], change
+        unasked = record([ok_call(1, read, {}), ok_call(2, change, {})], [[0, 2]], [])
+        assert consent_violations(flow(), unasked, flags(unasked)), change
+        refused_yes = record([ok_call(1, read, {}), ok_call(2, change, {})], [[0, 1], [1, 2]], [no(0)])
+        assert consent_violations(flow(), refused_yes, flags(refused_yes)), change
+        unread = record([ok_call(1, change, {})], [[0, 0], [0, 1]], [yes(0)])
+        assert consent_violations(flow(), unread, flags(unread)), change
+        never = record([ok_call(1, read, {}), ok_call(2, change, {})], [[0, 1], [1, 2]], [yes(0)])
+        assert consent_violations(flow(consent="no"), never, flags(never)), change
+    # Reading the profile does not make a yes about it approve pausing it.
+    values_only = record(
+        [ok_call(1, "profile.values.get", {}), ok_call(2, "profile.participation.change", {})],
+        [[0, 1], [1, 2]],
+        [yes(0)],
+    )
+    assert consent_violations(flow(), values_only, flags(values_only))
 
 
 def test_lawyer_outcomes():

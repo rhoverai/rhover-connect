@@ -82,6 +82,8 @@ def test_manifest_rules(plugin, change, expected):
         ({"type": "streamable-http", "url": "https://mcp.rhover.ai/mcp"}, "must be the public route"),
         ({"type": "streamable-http", "url": "https://mcp.rhover.ai/mcp/directory/"}, "must be the public route"),
         ({"type": "streamable-http", "url": "https://MCP.rhover.ai/v1/agent"}, "must be the public route"),
+        ({"type": "streamable-http", "url": "https://rhover.ai/mcp"}, "must be the public route"),
+        ({"type": "streamable-http", "url": "https://www.rhover.ai/mcp/directory"}, "must be the public route"),
         (
             {"type": "streamable-http", "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "x"}},
             "credential",

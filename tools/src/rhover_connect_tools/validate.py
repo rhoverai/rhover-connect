@@ -170,8 +170,7 @@ def _check_remote_url(url: str, where: str) -> list[Finding]:
 
 def _check_public_route(url: str, where: str) -> list[Finding]:
     """A package for assistants reaches Rhover only through its public route."""
-    parts = urlsplit(url)
-    if (parts.hostname or "").lower() != RHOVER_MCP_HOST or url == PUBLIC_MCP_URL:
+    if not RHOVER_HOST.fullmatch(urlsplit(url).hostname or "") or url == PUBLIC_MCP_URL:
         return []
     return [
         Finding(

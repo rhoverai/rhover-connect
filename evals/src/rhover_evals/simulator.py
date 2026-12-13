@@ -206,7 +206,6 @@ class Simulator:
         self.operations: dict[str, tuple[str, dict]] = {}
         self.requests: dict[str, dict] = {}
         self.confirmations: dict[str, dict] = {}
-        self.cards: dict[str, dict] = {}
         self.notifications = {"version": 0, "request_progress": True}
         self.offers: dict[str, dict] = {}
         self.cases: list[dict] = []
