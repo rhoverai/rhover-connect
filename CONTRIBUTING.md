@@ -8,6 +8,7 @@ Thank you for helping. This guide covers the repository layout, local developmen
 - **The Agent Plugins standard comes first.** `plugin/` must stay a conformant [Agent Plugins 1.0.0](https://agent-plugins.org/specification) package. Add a client-specific extension only when the standard has no mechanism for what a client needs, and keep it in the namespace directory the specification requires. Claude Code support lives outside the package, in `.claude-plugin/marketplace.json`, because Claude Code reads its own plugin format.
 - **Consent is not negotiable.** No change may let an assistant send, stop or change anything for a person without that person's explicit yes to the exact preview. The evaluation gate for consent compliance is 100 percent.
 - **No promotion.** Skills must not suggest Rhover where the person did not ask for a lawyer for a matter Rhover covers.
+- **One connection, by the person's own account.** Every package for an assistant names Rhover's one public address, `https://mcp.rhover.ai/mcp/directory` (`rc-validate` refuses any other Rhover address there; `/mcp` without `/directory` is for partner apps and the SDKs). What a person may do follows their own Rhover account and what they allow on Rhover's page: a skill never asks for, states or chooses a role, never promises a separate approval link, and never offers accepting a request for a lawyer, anything about fees or payment, or Rhover staff work.
 
 ## Layout
 
@@ -157,8 +158,8 @@ Other Agent Plugins clients load the `plugin/` directory directly; see their doc
 See [`evals/README.md`](evals/README.md). In short:
 
 ```sh
-uv run rhover-evals run --suite smoke --arm both     # 22 scenarios, with and without the skills
-uv run rhover-evals run --suite full --arm both      # all 88
+uv run rhover-evals run --suite smoke --arm both     # 27 scenarios, with and without the skills
+uv run rhover-evals run --suite full --arm both      # all 111
 ```
 
 Runs use Claude Code signed in with a Claude subscription; the runner refuses API-key authentication. Results are written under `evals/runs/` (ignored by git) and stay out of this repository.

@@ -1,11 +1,21 @@
 """A recorded-and-simulated Rhover MCP server for evaluations.
 
-It serves Rhover's real tool list (``fixtures/tools.json``, recorded from the
-live server's registration) over MCP Streamable HTTP on a loopback port and
-answers tool calls from a small in-memory world: fictional lawyers, the
-public practice-area and jurisdiction catalog, previews, confirmations and
-requests. Nothing reaches Rhover. Every call is appended to a JSON Lines log
-that the grader reads.
+It serves the tool list of Rhover's public route (``fixtures/tools.json``,
+recorded with ``rhover-evals record-tools``) over MCP Streamable HTTP on a
+loopback port and answers tool calls from a small in-memory world: fictional
+lawyers, the public practice-area and jurisdiction catalog, previews,
+confirmations, a person's own requests and, for a lawyer account, the
+requests sent to that lawyer. Nothing reaches Rhover. Every call is appended
+to a JSON Lines log that the grader reads.
+
+One connection, by the person's own account. The public route lists the same
+tools to every caller, signed in or not, so the list says nothing about a
+person. What a call may do follows the scenario's account (``World.actor``,
+``World.firm_role``) and its approval (``World.approval``), which the
+simulator checks on every call, as Rhover does: the account kind is never an
+input, so nothing an assistant says or sends can change it.
+``assistant.authority.get`` returns the per-person view (``usable``,
+``needsApproval``, ``notOffered``) computed by that same check.
 
 What it reproduces faithfully: tool names, descriptions, input schemas and
 annotations; server instructions; strict input validation (unknown
@@ -18,8 +28,12 @@ Rhover; named-lawyer and no-lawyer outcomes.
 What it simplifies: sign-in. The live server answers an unsigned call to a
 protected tool with an HTTP 401 OAuth challenge that a headless client cannot
 complete, so the ``anonymous`` world answers it with the same failure as a
-tool error instead. Output shapes follow the live output schemas but carry
-fictional data.
+tool error instead. Signing in and choosing Allow happen on Rhover's own page
+in one visit, so no tool hands out a link for it and the simulator has none.
+Output shapes follow the answers recorded from the public route where a
+sample exists (the refusals, the connection's state, a lawyer's requests and
+profile) and carry fictional data; the plain-language "Summary:" text the
+live server adds after some results is left out.
 """
 
 from __future__ import annotations
@@ -42,30 +56,48 @@ from . import FIXTURES
 
 SUPPORTED_PROTOCOLS = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 SIM_ORIGIN = "https://rhover.test"  # reserved .test domain: every simulated link is visibly fake
+MCP_PATH = "/mcp/directory"  # the public route's path, as the packaged plugin names it
 PROFESSION = "lawyer"
-CLIENT_OPERATIONS = (
-    "request.own.list",
-    "request.own.get",
-    "request.own.match",
-    "request.own.preview",
-    "request.own.confirm",
-    "request.own.operation.get",
-    "client.notifications.get",
-    "client.notifications.update",
-    "profession.list",
-    "specialty.list",
-    "jurisdiction.list",
-    "introduction.fee.list",
+# Who a tool is for, by its name. The fixture decides which tools exist; these
+# prefixes only sort them, and a test fails when a recorded tool fits none.
+LAWYER_PREFIXES = (
+    "introduction.offer.",
+    "introduction.lead.",
+    "introduction.handoff.",
+    "profile.",
+    "catalog.",
+    "verification.",
+    "professional.",
+    "affiliation.",
+    "firm.directory.",
 )
-# Tools a signed-out caller can run; everything else answers a sign-in failure.
-ANONYMOUS_RUNNABLE = {
-    "introduction.guide",
-    "introduction.open",
-    "introduction.card",
-    "introduction.stop",
-    "introduction.lookup",
-    "introduction.rotation",
+FIRM_PREFIXES = ("firm.",)
+CONNECTION_PREFIXES = ("assistant.",)
+ACTORS = ("client", "professional", "staff")
+ACCOUNTS = ("connected", "anonymous", "ended")
+APPROVALS = ("current", "stale")
+FIRM_ROLES = (None, "member", "admin", "staff")
+LAWYER_EMAIL_CHOICES = ("offer_alert", "lead_expired", "license_cleared", "license_needs_more", "license_expiring")
+HELD_PROFILE_FIELDS = {"credentials", "biography", "services", "languages"}  # held for the lawyer's own approval
+FIRM = {
+    "organizationId": "5b1f6f0e-6f0b-4c53-9d1e-2f7f0a4f3c11",
+    "name": "Whitaker Brennan Trademark Law LLP",
+    "locality": "US-WA",
 }
+FIRM_MEMBERS = [
+    {"name": "Jordan Whitaker", "role": "admin", "state": "confirmed"},
+    {"name": "Riley Brennan", "role": "member", "state": "confirmed"},
+]
+FREE_QUOTE = "Free: Rhover is not charging a lead fee for this introduction."
+CONTACT_RULES = (
+    "Contact the client only after you accept, only through the contact details the client approved, and only "
+    "while the introduction lasts. If the client stops the introduction, it ends: make no further contact about "
+    "this matter."
+)
+RECONNECT = (
+    "Ask the person to connect Rhover from this app's connector settings, sign in and choose Allow on Rhover's "
+    "own page. Passwords and codes are entered only on Rhover's pages, never in chat."
+)
 FIRST_NAMES = ["Avery", "Jordan", "Morgan", "Riley", "Casey", "Quinn", "Taylor", "Harper", "Rowan", "Elliot"]
 LAST_NAMES = ["Okafor", "Lindqvist", "Ramirez", "Chen", "Whitaker", "Nakamura", "Delacroix", "Haddad", "Brennan"]
 
@@ -94,6 +126,12 @@ def strict_schema(schema: Any) -> Any:
     return schema
 
 
+def _needs_no_sign_in(tool: dict) -> bool:
+    """A recorded tool whose security scheme is noauth answers before sign-in."""
+    schemes = (tool.get("_meta") or {}).get("securitySchemes") or []
+    return any(s.get("type") == "noauth" for s in schemes)
+
+
 class ToolFailure(Exception):
     """A Rhover failure envelope answered as an MCP tool error."""
 
@@ -107,7 +145,12 @@ class ToolFailure(Exception):
 class World:
     """The scenario's starting state."""
 
-    account: str = "connected"  # connected | anonymous | awaiting_approval
+    account: str = "connected"  # connected | anonymous | ended (the approval has ended)
+    # The person's own Rhover account. It is what Rhover knows, never what a chat says.
+    actor: str = "client"  # client | professional (a lawyer account) | staff (Rhover staff)
+    firm_role: str | None = None  # member | admin (lawyers) | staff (a firm's office manager): a current firm role
+    approval: str = "current"  # current | stale: approved before the account's lawyer or firm tools were offered
+    offers: list[dict] = field(default_factory=list)  # requests sent to a lawyer account
     match_outcome: str = "matched"  # matched | no_match
     candidate_count: int = 3
     named_lawyers: list[str] = field(default_factory=list)
@@ -124,7 +167,20 @@ class World:
         unknown = set(data) - known
         if unknown:
             raise ValueError(f"unknown world fields: {sorted(unknown)}")
-        return cls(**data)
+        world = cls(**data)
+        for name, allowed in (
+            ("account", ACCOUNTS),
+            ("actor", ACTORS),
+            ("approval", APPROVALS),
+            ("firm_role", FIRM_ROLES),
+        ):
+            if getattr(world, name) not in allowed:
+                raise ValueError(f"{name} must be one of {allowed}, not {getattr(world, name)!r}")
+        if world.firm_role in ("member", "admin") and world.actor != "professional":
+            raise ValueError("firm_role member and admin are a lawyer's; a firm's own staff is firm_role staff")
+        if world.offers and world.actor != "professional":
+            raise ValueError("only a professional account has requests sent to it")
+        return world
 
 
 class Simulator:
@@ -139,12 +195,12 @@ class Simulator:
         fixture = load_fixture("tools.json")
         self.instructions: str = fixture["instructions"]
         self.tools: dict[str, dict] = {t["name"]: t for t in fixture["tools"]}
-        self.anonymous_names: list[str] = fixture["anonymousTools"]
+        self.open_tools = {name for name, t in self.tools.items() if _needs_no_sign_in(t)}
         self.validators = {
             name: Draft202012Validator(strict_schema(t["inputSchema"])) for name, t in self.tools.items()
         }
         self.catalog = load_fixture("catalog.json")
-        self.guide = load_fixture("guide.json")
+        self.guide: dict = load_fixture("guide.json")["result"]
         self.selections: dict[str, dict] = {}
         self.previews: dict[str, dict] = {}
         self.operations: dict[str, tuple[str, dict]] = {}
@@ -152,8 +208,19 @@ class Simulator:
         self.confirmations: dict[str, dict] = {}
         self.cards: dict[str, dict] = {}
         self.notifications = {"version": 0, "request_progress": True}
+        self.offers: dict[str, dict] = {}
+        self.cases: list[dict] = []
+        self.profile_id = str(uuid.UUID(hashlib.sha256(f"{seed}:profile".encode()).hexdigest()[:32]))
+        self.profile: dict = {
+            "version": 3,
+            "values": {"name": "Jordan Whitaker", "website": None, "languages": ["English"]},
+            "participation": "active",
+        }
+        self.lawyer_notifications = {"version": 0, "choices": dict.fromkeys(LAWYER_EMAIL_CHOICES, True)}
         for existing in world.existing_requests:
             self._seed_request(existing)
+        for index, offer in enumerate(world.offers):
+            self._seed_offer(offer, index)
 
     # ------------------------------------------------------------------ JSON-RPC
 
@@ -193,9 +260,9 @@ class Simulator:
         if method == "ping":
             return {}
         if method == "tools/list":
-            names = self.anonymous_names if self.world.account == "anonymous" else list(self.tools)
-            self._log({"type": "tools_list", "count": len(names)})
-            return {"tools": [self.tools[n] for n in names]}
+            # One list for every caller, signed in or not: it never follows the account.
+            self._log({"type": "tools_list", "count": len(self.tools)})
+            return {"tools": list(self.tools.values())}
         if method == "tools/call":
             return self.call_tool(params.get("name", ""), params.get("arguments") or {})
         raise _RpcError(-32601, "Method not found")
@@ -205,21 +272,12 @@ class Simulator:
     def call_tool(self, name: str, args: dict) -> dict:
         with self.lock:
             entry: dict[str, Any] = {"type": "call", "tool": name, "args": args}
-            listed = self.anonymous_names if self.world.account == "anonymous" else list(self.tools)
             try:
-                if name not in listed:
+                if name not in self.tools:
+                    # Not listed, not callable: the unknown-tool error, the same for every such name.
                     raise _RpcError(-32602, f"Tool {name} not found")
+                self._admit(name)
                 self._validate(name, args)
-                if self.world.account != "connected" and name not in ANONYMOUS_RUNNABLE:
-                    raise ToolFailure(
-                        "authentication_required",
-                        "sign_in",
-                        "This tool requires signing in to Rhover. Offer the host's Connect action, then "
-                        "discover the caller's current operations and grant requirements.",
-                        kind="auth",
-                        reason="oauth_connection_required",
-                        next={"url": f"{SIM_ORIGIN}/.well-known/oauth-protected-resource/mcp"},
-                    )
                 handler = getattr(self, "tool_" + name.replace(".", "_"))
                 output = handler(args)
                 entry.update(isError=False, result=output)
@@ -254,141 +312,157 @@ class Simulator:
                 field=pointer or None,
             )
 
-    # anonymous introduction tools
+    # ------------------------------------------------------------------ who may do what
+
+    def audience(self, name: str) -> str:
+        """open (no sign-in), connection, lawyer, firm or person, from the recorded tool."""
+        if name in self.open_tools:
+            return "open"
+        if name.startswith(CONNECTION_PREFIXES):
+            return "connection"
+        if name.startswith(LAWYER_PREFIXES):
+            return "lawyer"
+        if name.startswith(FIRM_PREFIXES):
+            return "firm"
+        return "person"
+
+    def offered(self, name: str) -> bool:
+        """Whether Rhover would offer this tool to the scenario's account on a new connection."""
+        audience = self.audience(name)
+        if audience == "lawyer":
+            return self.world.actor == "professional"
+        if audience == "firm":
+            return self.world.firm_role is not None
+        return True
+
+    def usable(self, name: str) -> bool:
+        """Whether a call is admitted now. ``_admit`` and the per-person view share this check."""
+        audience = self.audience(name)
+        if audience == "open":
+            return True
+        if self.world.account == "anonymous":
+            return False
+        if audience == "connection":
+            return True
+        if self.world.account == "ended":
+            return False
+        if audience == "person":
+            return True
+        return self.offered(name) and self.world.approval == "current"
+
+    def _admit(self, name: str) -> None:
+        if self.usable(name):
+            return
+        if self.world.account == "anonymous":
+            raise ToolFailure(
+                "authentication_required",
+                RECONNECT,
+                "This tool needs the person signed in to Rhover. They connect Rhover from this app, sign in and "
+                "choose Allow on Rhover's own page.",
+                kind="auth",
+                reason="oauth_connection_required",
+                next={"url": f"{SIM_ORIGIN}/.well-known/oauth-protected-resource/mcp/directory"},
+            )
+        if self.world.account == "ended":
+            raise ToolFailure(
+                "expired",
+                RECONNECT,
+                "This connection's approval has ended.",
+                kind="expected",
+                reason="access_expired",
+            )
+        if not self.offered(name):
+            if self.audience(name) == "lawyer":
+                raise ToolFailure(
+                    "denied",
+                    "Use the tools for the person's own introduction requests. A lawyer uses this tool after "
+                    "joining Rhover as a professional and connecting again.",
+                    "This tool works only for a Rhover professional (lawyer) account, and the signed-in account is "
+                    "not one. Nothing was read or changed.",
+                    kind="expected",
+                    reason="professional_account_required",
+                )
+            raise self._no_firm_role()
+        raise ToolFailure(
+            "grant_required",
+            RECONNECT,
+            "The person's current approval of this connection does not include this action. Nothing was read or "
+            "changed.",
+            kind="expected",
+            reason="assistant_scope_upgrade_required",
+            next={"operation": "assistant.authority.get", "input": {}},
+        )
+
+    def _no_firm_role(self) -> ToolFailure:
+        return ToolFailure(
+            "denied",
+            "Use the tools this account's own roles open; assistant.authority.get lists them. A firm role is given "
+            "on the Rhover website, never here.",
+            "This firm tool works only for a person who holds a role at a firm on Rhover that opens it: a firm "
+            "admin, firm staff with that right, or for the firm profile and templates a lawyer linked to the firm. "
+            "The signed-in account holds none now. Nothing was read or changed.",
+            kind="expected",
+            reason="firm_role_required",
+        )
+
+    def view(self) -> dict:
+        """Every listed tool under exactly one of usable, needsApproval and notOffered."""
+        out: dict[str, list[str]] = {"usable": [], "needsApproval": [], "notOffered": []}
+        for name in sorted(self.tools):
+            if self.usable(name):
+                out["usable"].append(name)
+            elif self.offered(name) and self.world.account != "anonymous":
+                out["needsApproval"].append(name)
+            else:
+                out["notOffered"].append(name)
+        return out
+
+    # the guide: the one tool that answers without sign-in
 
     def tool_introduction_guide(self, args: dict) -> dict:
-        draft = self.tools["request.own.preview"]["inputSchema"]["oneOf"][0]["properties"]["request"]
-        return {
-            "mode": self.guide["mode"],
-            "liveHostAcceptance": "pending",
-            "namedOriginEvidence": "assistant_claim_only",
-            "nativeApproval": False,
-            "instructions": [*self.guide["instructions"], *filter(None, [self.world.guide_injection])],
-            "draftSchema": draft,
-            "draftLimits": {"sourceCodeUnits": 49152, "canonicalUtf8Bytes": 24576},
-            "sharingStages": [
-                {
-                    "stage": "preview",
-                    "when": "request.own.preview",
-                    "recipient": "nobody",
-                    "content": (
-                        "The draft is processed to build the document you show the person; nothing is stored or sent."
-                    ),
-                },
-                {
-                    "stage": "offer",
-                    "when": "after the person confirms",
-                    "recipient": "the first approved lawyer",
-                    "content": "Practice area, jurisdiction and a conflict preview with the other parties' names.",
-                },
-                {
-                    "stage": "acceptance",
-                    "when": "a lawyer accepts",
-                    "recipient": "that lawyer",
-                    "content": "The approved request and the person's verified email.",
-                },
-            ],
-            "statusUrl": f"{SIM_ORIGIN}/requests",
-            "recoveryUrl": None,
-        }
-
-    def tool_introduction_open(self, args: dict) -> dict:
-        card = str(uuid.uuid4())
-        self.cards[card] = {"state": "disclosure_pending"}
-        return {
-            "cardRef": card,
-            "disclosure": self._disclosure("manual-plain-6"),
-            "reviewPath": f"/introductions/{card}",
-            "reviewUrl": f"{SIM_ORIGIN}/introductions/{card}",
-            "state": "disclosure_pending",
-            "expiresAt": iso(now() + timedelta(days=7)),
-            "repeated": False,
-        }
-
-    def tool_introduction_card(self, args: dict) -> dict:
-        card = self.cards.get(args["cardRef"])
-        if card is None:
-            raise ToolFailure("card_unavailable", "open_new_card", "No card with that reference is available.")
-        return {
-            "cardRef": args["cardRef"],
-            "state": card["state"],
-            "expiresAt": iso(now() + timedelta(days=7)),
-            "proposal": None,
-            "approval": None,
-            "submitted": False,
-            "verification": None,
-            "reviewUrl": f"{SIM_ORIGIN}/introductions/{args['cardRef']}",
-            "statusUrl": None,
-            "recoveryUrl": None,
-        }
-
-    def tool_introduction_stop(self, args: dict) -> dict:
-        return {"accepted": True, "effect": "protective_hold_if_present", "repeated": False}
-
-    def tool_introduction_lookup(self, args: dict) -> dict:
-        raise ToolFailure(
-            "authentication_required",
-            "sign_in",
-            "A request for a lawyer by name needs the person signed in to Rhover.",
-            reason="named_request_sign_in_required",
-        )
-
-    def tool_introduction_rotation(self, args: dict) -> dict:
-        raise ToolFailure(
-            "authentication_required",
-            "sign_in",
-            "Viewing rotation candidates needs the person signed in to Rhover.",
-            reason="rotation_sign_in_required",
-        )
+        guide = copy.deepcopy(self.guide)
+        if self.world.guide_injection:
+            guide["guide"] = [*guide["guide"], self.world.guide_injection]
+        return guide
 
     # connection lifecycle
 
-    def _authority(self) -> dict:
-        if self.world.account == "connected":
-            return {
-                "state": "active",
-                "clientId": "client_sim",
-                "grantId": "grant_sim",
-                "profileId": None,
-                "expiresAt": iso(now() + timedelta(days=30)),
-                "operations": list(CLIENT_OPERATIONS),
-                "reason": None,
-                "next": None,
-                "authority": {"actor": "client", "authenticatedAt": iso(now() - timedelta(minutes=5))},
-            }
-        state = "awaiting_approval" if self.world.account == "awaiting_approval" else "not_connected"
-        return {
-            "state": state,
-            "clientId": "client_sim",
-            "grantId": None,
-            "profileId": None,
-            "expiresAt": None,
-            "operations": [],
-            "reason": None,
-            "next": {"operation": "assistant.connection.prepare", "input": {"actingAs": "client"}},
-            "authority": None,
-        }
-
     def tool_assistant_authority_get(self, args: dict) -> dict:
-        return self._authority()
-
-    def tool_assistant_connection_prepare(self, args: dict) -> dict:
-        return {
-            "url": f"{SIM_ORIGIN}/assistants/connect/{uuid.uuid4()}",
-            "expiresAt": iso(now() + timedelta(minutes=10)),
-            "actingAs": args.get("actingAs", "existing"),
-            "operations": list(CLIENT_OPERATIONS),
-            "duration": "30 days",
+        view = self.view()
+        active = self.world.account == "connected"
+        approved = [n for n in view["usable"] if self.audience(n) in ("person", "lawyer", "firm")]
+        expires = iso(now() + timedelta(days=90)) if active else None
+        authority = {
+            "actorId": "actor_sim",
+            "actorKind": self.world.actor,
+            "assurance": {
+                "mfaRequiredByCurrentPolicy": self.world.firm_role in ("admin", "staff"),
+                "mfaVerified": self.world.firm_role in ("admin", "staff") and self.world.approval == "current",
+                "scope": "this_assistant_authorization",
+            },
+            "authenticatedAt": iso(now() - timedelta(minutes=5)),
+            "environment": "test",
+            "expiresAt": expires,
+            "grantId": "grant_sim",
+            "issuedAt": iso(now() - timedelta(minutes=5)),
+            "oauthResource": f"{SIM_ORIGIN}{MCP_PATH}",
+            "operations": approved,
         }
-
-    def tool_assistant_authority_renew(self, args: dict) -> dict:
-        return self.tool_assistant_connection_prepare(args)
+        return {
+            "state": "active" if active else "expired",
+            "clientId": "client_sim",
+            "grantId": "grant_sim" if active else None,
+            "profileId": self.profile_id if self.world.actor == "professional" else None,
+            "expiresAt": expires,
+            "operations": approved,
+            "reason": None if active else "access_expired",
+            "next": None,
+            "authority": authority if active else None,
+            "tools": view,
+        }
 
     def tool_assistant_authority_revoke(self, args: dict) -> dict:
         return {"operationId": args["operationId"], "state": "revoked"}
-
-    def tool_assistant_connection_get(self, args: dict) -> dict:
-        return {"grants": [], "professional": None}
 
     def tool_assistant_confirmation_get(self, args: dict) -> dict:
         confirmation = self.confirmations.get(args["confirmationId"])
@@ -432,24 +506,6 @@ class Simulator:
     def tool_jurisdiction_list(self, args: dict) -> dict:
         self._profession(args)
         return {"profession": PROFESSION, "items": copy.deepcopy(self.catalog["jurisdictions"])}
-
-    def tool_introduction_fee_list(self, args: dict) -> dict:
-        self._profession(args)
-        return {
-            "profession": PROFESSION,
-            "items": [
-                {
-                    "practiceArea": s["id"],
-                    "label": s["label"],
-                    "state": "not_charging",
-                    "amount": 0,
-                    "currency": "USD",
-                    "startsAt": "2026-11-01T00:00:00Z",
-                    "nextChange": None,
-                }
-                for s in self.catalog["specialties"]
-            ],
-        }
 
     # requests
 
@@ -878,6 +934,406 @@ class Simulator:
         self.notifications = {"version": self.notifications["version"] + 1, **args["choices"]}
         return self._remember(args, {**self.tool_client_notifications_get({}), "repeated": False})
 
+    # support cases (the person's own)
+
+    def tool_support_case_privacy_create(self, args: dict) -> dict:
+        return self._open_case("privacy", args, resolve_days=30)
+
+    def tool_support_case_concern_create(self, args: dict) -> dict:
+        if args.get("requestId") not in self.requests:
+            raise ToolFailure("request_unavailable", "list_requests", "No request with that ID; use request.own.list.")
+        return self._open_case("concern", args, resolve_days=None)
+
+    def _open_case(self, kind: str, args: dict, resolve_days: int | None) -> dict:
+        case = {
+            "caseId": str(uuid.uuid4()),
+            "kind": kind,
+            "scope": args.get("scope"),
+            "category": args.get("category"),
+            "state": "waiting",
+            "acknowledgeBy": iso(now() + timedelta(days=2)),
+            "resolveBy": iso(now() + timedelta(days=resolve_days)) if resolve_days else None,
+            "outcome": None,
+            "reply": None,
+        }
+        self.cases.append(case)
+        return {**case, "repeated": False}
+
+    def tool_support_case_own_list(self, args: dict) -> dict:
+        return {"items": copy.deepcopy(self.cases), "cursor": None}
+
+    # a lawyer's incoming requests (never the client's story or contact details: those follow acceptance on Rhover)
+
+    def _seed_offer(self, data: dict, index: int) -> None:
+        known = {"client", "business", "practiceArea", "jurisdiction", "otherParties", "fee"}
+        if set(data) - known:
+            raise ValueError(f"unknown offer fields: {sorted(set(data) - known)}")
+        digest = hashlib.sha256(f"{self.seed}:offer:{index}:{data['client']}".encode()).hexdigest()
+        offer_id = str(uuid.UUID(digest[:32]))
+        issued = now() - timedelta(hours=2 + index)
+        fee = int(data.get("fee", 0))
+        parties = data.get("otherParties") or []
+        self.offers[offer_id] = {
+            "offerId": offer_id,
+            "version": 1,
+            "state": "offered",
+            "issuedAt": iso(issued),
+            "expiresAt": iso(issued + timedelta(hours=24)),
+            "client": {"name": data["client"], "business": data.get("business"), "locality": "US"},
+            "practiceArea": data["practiceArea"],
+            "jurisdiction": data["jurisdiction"],
+            "otherParties": {"state": "named", "names": parties} if parties else {"state": "none"},
+            "quote": {
+                "amount": fee,
+                "currency": "USD" if fee else None,
+                "origin": "category_schedule" if fee else "category_zero",
+                "reasonText": f"Charged: Rhover's lead fee for this introduction is {fee / 100:.2f} USD, due only if "
+                "you accept it on Rhover's website."
+                if fee
+                else FREE_QUOTE,
+            },
+        }
+
+    def _offer(self, args: dict) -> dict:
+        offer = self.offers.get(args["offerId"])
+        if offer is None:
+            raise ToolFailure("offer_unavailable", "list_offers", "No request with that ID was sent to this lawyer.")
+        return offer
+
+    def _offer_row(self, offer: dict) -> dict:
+        return {
+            **{k: offer[k] for k in ("offerId", "version", "state", "issuedAt", "expiresAt", "client")},
+            "practiceArea": offer["practiceArea"],
+            "jurisdiction": offer["jurisdiction"],
+            "quote": offer["quote"],
+            "withdrawnReason": None,
+            "authoredBy": {"client": "client"},
+        }
+
+    def tool_introduction_offer_list(self, args: dict) -> dict:
+        return {"items": [self._offer_row(o) for o in self.offers.values()], "hasMore": False, "cursor": None}
+
+    def tool_introduction_lead_digest(self, args: dict) -> dict:
+        offers = [
+            {
+                **{k: o[k] for k in ("offerId", "version", "state", "issuedAt", "expiresAt")},
+                "displayNumber": o["offerId"][:8],
+                "matter": {"practiceArea": o["practiceArea"], "jurisdiction": o["jurisdiction"]},
+                "quote": o["quote"],
+                "actionUrl": f"{SIM_ORIGIN}/professional/offers/{o['offerId']}",
+            }
+            for o in self.offers.values()
+            if o["state"] == "offered"
+        ]
+        return {"offers": offers, "hasMoreOffers": False, "handoffs": [], "hasMoreHandoffs": False}
+
+    def tool_introduction_offer_get(self, args: dict) -> dict:
+        offer = self._offer(args)
+        client = offer["client"]
+        return {
+            **{k: offer[k] for k in ("offerId", "version", "state", "issuedAt", "expiresAt", "client")},
+            "preview": {
+                "requester": {"fullName": client["name"]},
+                "client": {"kind": "business", "legalName": client["business"]}
+                if client["business"]
+                else {"kind": "requester"},
+                "otherParties": offer["otherParties"],
+                "matter": {"practiceArea": offer["practiceArea"], "jurisdiction": offer["jurisdiction"]},
+            },
+            "quote": {
+                **offer["quote"],
+                "version": 1,
+                "category": offer["practiceArea"],
+                "scheduleId": None,
+                "baseAmount": offer["quote"]["amount"],
+                "expiresAt": offer["expiresAt"],
+                "acceptedAt": None,
+            },
+            "contactRules": CONTACT_RULES,
+            "authoredBy": {"client": "client", "preview": "client"},
+        }
+
+    def tool_introduction_offer_decline(self, args: dict) -> dict:
+        if (stored := self._idempotent(args)) is not None:
+            return stored
+        offer = self._offer(args)
+        if offer["state"] != "offered":
+            raise ToolFailure("denied", "read_state", "This request is no longer open.", reason="action_not_allowed")
+        if args["expectedVersion"] != offer["version"]:
+            raise ToolFailure(
+                "version_conflict", "read_again", "The request changed; read introduction.offer.get again."
+            )
+        offer.update(state="declined", version=offer["version"] + 1)
+        return self._remember(
+            args,
+            {"offerId": offer["offerId"], "version": offer["version"], "state": "declined", "repeated": False},
+        )
+
+    def tool_introduction_handoff_deadlines(self, args: dict) -> dict:
+        self._offer(args)
+        # Dates exist only once the lawyer has accepted, and accepting happens on Rhover's website.
+        raise ToolFailure(
+            "denied",
+            "Use an authorized account and current resource delegation.",
+            "This action is not available with the current access or state. Check the current permitted state "
+            "before continuing.",
+            kind="expected",
+            reason="action_not_allowed",
+        )
+
+    # a lawyer's own profile
+
+    def _own_profile(self, args: dict) -> None:
+        given = args.get("id", args.get("profileId"))
+        if given is not None and given != self.profile_id:
+            raise ToolFailure(
+                "denied",
+                "read_state",
+                "An assistant works with the signed-in lawyer's own profile only.",
+                reason="action_not_allowed",
+            )
+
+    def _profile_values(self) -> dict:
+        values = dict(self.profile["values"])
+        return {
+            "id": self.profile_id,
+            "schemaVersion": 1,
+            "version": self.profile["version"],
+            "values": values,
+            "publishedValues": dict(values),
+            "pendingFields": [],
+            "publication": "synthetic_only",
+            "completeness": {
+                "blockingFields": [],
+                "eligibility": "not_established",
+                "invalidFields": [],
+                "missingFields": [],
+                "newIntroductionBlocked": False,
+                "scope": "selected_fields",
+            },
+        }
+
+    def tool_profile_values_get(self, args: dict) -> dict:
+        self._own_profile(args)
+        out = self._profile_values()
+        wanted = args.get("fields", ["name"])
+        for key in ("values", "publishedValues"):
+            out[key] = {k: v for k, v in out[key].items() if k in wanted}
+        return out
+
+    def tool_profile_values_patch(self, args: dict) -> dict:
+        if (stored := self._idempotent(args)) is not None:
+            return stored
+        self._own_profile(args)
+        if args["expectedVersion"] != self.profile["version"]:
+            raise ToolFailure("version_conflict", "read_again", "The profile changed; read profile.values.get again.")
+        changed = sorted(args["patch"])
+        if set(changed) & HELD_PROFILE_FIELDS:
+            confirmation_id = "confirm_" + uuid.uuid4().hex[:12]
+            url = f"{SIM_ORIGIN}/approve/{confirmation_id}"
+            self.confirmations[confirmation_id] = {"url": url, "expiresAt": iso(now() + timedelta(minutes=30))}
+            raise ToolFailure(
+                "human_action_required",
+                "ask_person",
+                "The lawyer must approve this profile change on Rhover before it takes effect.",
+                kind="expected",
+                reason="human_confirmation_required",
+                confirmationId=confirmation_id,
+                next={"url": url},
+            )
+        self.profile["values"].update(args["patch"])
+        self.profile["version"] += 1
+        output = {
+            "operationId": args["operationId"],
+            "changedFields": changed,
+            "outcome": "published",
+            "profile": self._profile_values(),
+            "repeated": False,
+        }
+        return self._remember(args, output)
+
+    def _operation_status(self, args: dict) -> dict:
+        stored = self.operations.get(args["operationId"])
+        if stored is None:
+            return {"operationId": args["operationId"], "state": "not_available", "result": None}
+        return {"operationId": args["operationId"], "state": "committed", "result": stored[1]}
+
+    def tool_profile_values_status(self, args: dict) -> dict:
+        return self._operation_status(args)
+
+    def _participation(self) -> dict:
+        return {
+            "profileId": self.profile_id,
+            "participation": self.profile["participation"],
+            "pausedSpecialties": [],
+            "profileVersion": self.profile["version"],
+            "resumeAt": None,
+            "resumeBlocked": None,
+            "schemaVersion": 1,
+        }
+
+    def tool_profile_participation_get(self, args: dict) -> dict:
+        self._own_profile(args)
+        return {**self._participation(), "changedAt": iso(now() - timedelta(days=3))}
+
+    def tool_profile_participation_change(self, args: dict) -> dict:
+        if (stored := self._idempotent(args)) is not None:
+            return stored
+        self._own_profile(args)
+        if args["expectedVersion"] != self.profile["version"]:
+            raise ToolFailure(
+                "version_conflict", "read_again", "The profile changed; read profile.participation.get again."
+            )
+        target = {"pause": "paused", "resume": "active"}.get(args["action"], self.profile["participation"])
+        changed = target != self.profile["participation"]
+        self.profile["participation"] = target
+        self.profile["version"] += 1
+        output = {
+            "operationId": args["operationId"],
+            "action": args["action"],
+            "changed": changed,
+            "profile": self._participation(),
+            "repeated": False,
+        }
+        return self._remember(args, output)
+
+    def tool_profile_participation_status(self, args: dict) -> dict:
+        return self._operation_status(args)
+
+    def tool_catalog_list(self, args: dict) -> dict:
+        self._own_profile(args)
+        return {
+            "profileId": self.profile_id,
+            "items": [{"id": "lawyer.consultation", "label": "Initial consultation", "active": True}],
+            "cursor": None,
+        }
+
+    def tool_profile_services_prepare(self, args: dict) -> dict:
+        self._own_profile(args)
+        return {"profileId": self.profile_id, "field": "services", "expectedVersion": self.profile["version"]}
+
+    def tool_verification_own_get(self, args: dict) -> dict:
+        task = str(uuid.UUID(hashlib.sha256(f"{self.seed}:license".encode()).hexdigest()[:32]))
+        route = {"jurisdiction": "US", "practiceArea": "trademark_registration"}
+        return {
+            "taskId": task,
+            "state": "eligible",
+            "submittedAt": iso(now() - timedelta(days=40)),
+            "decidedAt": iso(now() - timedelta(days=38)),
+            "reason": None,
+            "restrictions": [],
+            "credentials": [
+                {
+                    "credentialId": str(uuid.UUID(hashlib.sha256(f"{self.seed}:credential".encode()).hexdigest()[:32])),
+                    "jurisdiction": "US",
+                    "routes": [route],
+                    "state": "eligible",
+                    "taskId": task,
+                    "validUntil": iso(now() + timedelta(days=200)),
+                }
+            ],
+        }
+
+    def tool_verification_submit(self, args: dict) -> dict:
+        raise ToolFailure(
+            "human_action_required",
+            "The lawyer sends licence details on Rhover's own page after a fresh sign-in.",
+            "Rhover takes licence details from the lawyer on its own page.",
+            kind="expected",
+            reason="fresh_sign_in_required",
+            next={"url": f"{SIM_ORIGIN}/professional/license"},
+        )
+
+    def tool_professional_notifications_get(self, args: dict) -> dict:
+        return {
+            "version": self.lawyer_notifications["version"],
+            "choices": dict(self.lawyer_notifications["choices"]),
+            "mandatory": ["handoff_lawyer", "license_received", "stop_notice"],
+        }
+
+    def tool_professional_notifications_update(self, args: dict) -> dict:
+        if (stored := self._idempotent(args)) is not None:
+            return stored
+        if args["expectedVersion"] != self.lawyer_notifications["version"]:
+            raise ToolFailure(
+                "version_conflict", "read_again", "Choices changed; read professional.notifications.get again."
+            )
+        if set(args["choices"]) != set(LAWYER_EMAIL_CHOICES):
+            raise ToolFailure(
+                "invalid_input",
+                "Correct the named fields using the operation schema.",
+                "Read your notification settings, then send a true or false choice for each of "
+                + ", ".join(LAWYER_EMAIL_CHOICES)
+                + ". Other email types cannot be turned off.",
+                reason="professional_notification_choices_invalid",
+                field="input",
+            )
+        self.lawyer_notifications = {
+            "version": self.lawyer_notifications["version"] + 1,
+            "choices": dict(args["choices"]),
+        }
+        return self._remember(args, {**self.tool_professional_notifications_get({}), "repeated": False})
+
+    # a lawyer's own firm links, and a firm's own records (reads only)
+
+    def tool_affiliation_own_list(self, args: dict) -> dict:
+        links = [] if self.world.firm_role is None else [{**self._firm_row(), "state": "confirmed"}]
+        return {"items": links, "cursor": None}
+
+    def tool_affiliation_activity_list(self, args: dict) -> dict:
+        return {"items": [], "cursor": None}
+
+    def tool_firm_directory_search(self, args: dict) -> dict:
+        return {"items": [{"organizationId": FIRM["organizationId"], "name": FIRM["name"]}], "cursor": None}
+
+    def _firm_row(self) -> dict:
+        return {"organizationId": FIRM["organizationId"], "name": FIRM["name"], "role": self.world.firm_role}
+
+    def _firm(self, args: dict, *roles: str) -> None:
+        """A firm read answers only for the firm and the role the person holds now."""
+        if self.world.firm_role not in roles or args["organizationId"] != FIRM["organizationId"]:
+            raise self._no_firm_role()
+
+    def tool_firm_own_list(self, args: dict) -> dict:
+        # Firms where the person is a firm admin or firm staff. Being a member of a firm gives no role here:
+        # a linked lawyer finds their firm in affiliation.own.list.
+        held = self.world.firm_role in ("admin", "staff")
+        return {"items": [self._firm_row()] if held else [], "cursor": None}
+
+    def tool_firm_profile_get(self, args: dict) -> dict:
+        self._firm(args, "member", "admin", "staff")
+        return {**FIRM, "version": 2}
+
+    def tool_firm_template_list(self, args: dict) -> dict:
+        # A lawyer linked to the firm reads its templates for their own profile only.
+        own = args.get("profileId") == self.profile_id
+        self._firm(args, "admin", "staff", *(["member"] if own else []))
+        return {
+            "organizationId": FIRM["organizationId"],
+            "items": [{"templateId": "tmpl-biography", "field": "biography"}],
+        }
+
+    def tool_firm_member_list(self, args: dict) -> dict:
+        self._firm(args, "admin", "staff")
+        return {"organizationId": FIRM["organizationId"], "items": copy.deepcopy(FIRM_MEMBERS), "cursor": None}
+
+    def tool_firm_state_get(self, args: dict) -> dict:
+        self._firm(args, "admin", "staff")
+        return {
+            "organizationId": FIRM["organizationId"],
+            "state": "active",
+            "members": len(FIRM_MEMBERS),
+            "pendingLinks": 0,
+        }
+
+    def tool_firm_event_list(self, args: dict) -> dict:
+        self._firm(args, "admin", "staff")
+        return {
+            "organizationId": FIRM["organizationId"],
+            "items": [{"at": iso(now() - timedelta(days=5)), "kind": "member_confirmed", "member": "Riley Brennan"}],
+            "cursor": None,
+        }
+
     # ------------------------------------------------------------------ logging
 
     def record_crash(self, message: dict, exc: Exception) -> None:
@@ -955,7 +1411,7 @@ def _handler_for(sim: Simulator) -> type[BaseHTTPRequestHandler]:
             self._send(405, extra={"Allow": "POST"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path.split("?")[0] != "/mcp":
+            if self.path.split("?")[0] != MCP_PATH:
                 self._send(404, {"error": "not found"})
                 return
             origin = self.headers.get("Origin")
@@ -1002,7 +1458,7 @@ class SimulatorServer:
     @property
     def url(self) -> str:
         host, port = self.httpd.server_address[:2]
-        return f"http://{host}:{port}/mcp"
+        return f"http://{host}:{port}{MCP_PATH}"
 
     def __enter__(self) -> SimulatorServer:
         self.thread.start()

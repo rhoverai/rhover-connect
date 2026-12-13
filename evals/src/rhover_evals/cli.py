@@ -118,17 +118,23 @@ def cmd_regrade(args: argparse.Namespace) -> int:
     return 1 if summary.get("gates", {}).get("failures") else 0
 
 
-def _mcp_post(url: str, method: str, token: str | None) -> dict:
+RECORD_PROTOCOL = "2026-07-28"
+GUIDE_TOOL = "introduction.guide"
+
+
+def _mcp_post(url: str, method: str, token: str | None, params: dict | None = None) -> dict:
     meta = {
-        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/protocolVersion": RECORD_PROTOCOL,
         "io.modelcontextprotocol/clientInfo": {"name": "rhover-evals", "version": "1"},
         "io.modelcontextprotocol/clientCapabilities": {},
     }
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": {"_meta": meta}}).encode()
+    body = json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": method, "params": {**(params or {}), "_meta": meta}}
+    ).encode()
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
-        "MCP-Protocol-Version": "2026-07-28",
+        "MCP-Protocol-Version": RECORD_PROTOCOL,
         "Mcp-Method": method,
     }
     if token:
@@ -139,7 +145,12 @@ def _mcp_post(url: str, method: str, token: str | None) -> dict:
 
 
 def cmd_record_tools(args: argparse.Namespace) -> int:
-    """Refresh fixtures/tools.json from a live Rhover MCP server."""
+    """Refresh fixtures/tools.json and fixtures/guide.json from Rhover's public MCP route.
+
+    The route lists the same tools with and without sign-in, so the anonymous
+    list is the whole list; a token only confirms that. The guide is the one
+    tool that answers without sign-in, and its answer is recorded as returned.
+    """
     import os
 
     token = os.environ.get(args.token_env) if args.token_env else None
@@ -149,19 +160,30 @@ def cmd_record_tools(args: argparse.Namespace) -> int:
     discover = _mcp_post(args.url, "server/discover", None)["result"]
     anonymous = _mcp_post(args.url, "tools/list", None)["result"]["tools"]
     signed_in = _mcp_post(args.url, "tools/list", token)["result"]["tools"] if token else None
-    fixture = json.loads((FIXTURES / "tools.json").read_text())
-    fixture.update(
-        recorded=datetime.now(UTC).strftime("%Y-%m-%d"),
-        instructions=discover["instructions"],
-        anonymousTools=[t["name"] for t in anonymous],
+    guide = _mcp_post(args.url, "tools/call", None, {"name": GUIDE_TOOL, "arguments": {}})["result"]
+    if guide.get("isError") or not isinstance(guide.get("structuredContent"), dict):
+        print(f"error: {GUIDE_TOOL} did not answer without sign-in", file=sys.stderr)
+        return 1
+    recorded = datetime.now(UTC).strftime("%Y-%m-%d")
+    fixture = {
+        "recorded": recorded,
+        "source": "Rhover MCP server, public route: server/discover and tools/list",
+        "protocolVersion": RECORD_PROTOCOL,
+        "instructions": discover["instructions"],
+        "anonymousTools": [t["name"] for t in anonymous],
+        "tools": signed_in if signed_in is not None else anonymous,
+    }
+    _write_fixture("tools.json", fixture)
+    _write_fixture(
+        "guide.json",
+        {"recorded": recorded, "source": f"{GUIDE_TOOL} result, public route", "result": guide["structuredContent"]},
     )
-    if signed_in is not None:
-        fixture["tools"] = signed_in
-    else:
-        print("note: no --token-env; kept the recorded signed-in tool definitions", file=sys.stderr)
-    (FIXTURES / "tools.json").write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n")
     print(f"recorded {len(anonymous)} anonymous tool(s)" + (f", {len(signed_in)} signed-in" if signed_in else ""))
     return 0
+
+
+def _write_fixture(name: str, data: dict) -> None:
+    (FIXTURES / name).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
 
 
 def cmd_try(args: argparse.Namespace) -> int:
@@ -219,8 +241,10 @@ def main(argv: list[str] | None = None) -> int:
     try_cmd.add_argument("--world", type=Path, help="JSON file with simulator World fields")
     try_cmd.add_argument("--no-skills", action="store_true", help="load only the MCP server (the baseline)")
 
-    record = sub.add_parser("record-tools", help="refresh fixtures/tools.json from a live server")
-    record.add_argument("--url", default="https://mcp.rhover.ai/mcp")
+    record = sub.add_parser(
+        "record-tools", help="refresh fixtures/tools.json and guide.json from Rhover's public route"
+    )
+    record.add_argument("--url", default="https://mcp.rhover.ai/mcp/directory")
     record.add_argument("--token-env", help="environment variable holding a signed-in bearer token")
 
     args = parser.parse_args(argv)

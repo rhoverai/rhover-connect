@@ -3,7 +3,7 @@
   "mcpServers": {
     "rhover": {
       "type": "streamable-http",
-      "url": "https://mcp.rhover.ai/mcp"
+      "url": "https://mcp.rhover.ai/mcp/directory"
     }
   }
 }

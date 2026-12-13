@@ -70,6 +70,10 @@ SECRET_PATTERNS = [
 ]
 RHOVER_HOST = re.compile(r"\b((?:[a-z0-9-]+\.)*rhover\.ai)\b", re.I)
 PUBLIC_RHOVER_HOSTS = {"rhover.ai", "www.rhover.ai", "mcp.rhover.ai"}
+# Rhover serves assistants on one public route. The same host's /mcp is for partner apps and the SDKs: it
+# follows a partner's or a staff member's grant and carries tools no assistant package may reach.
+RHOVER_MCP_HOST = "mcp.rhover.ai"
+PUBLIC_MCP_URL = f"https://{RHOVER_MCP_HOST}/mcp/directory"
 
 
 @dataclass(frozen=True)
@@ -164,6 +168,18 @@ def _check_remote_url(url: str, where: str) -> list[Finding]:
     return findings
 
 
+def _check_public_route(url: str, where: str) -> list[Finding]:
+    """A package for assistants reaches Rhover only through its public route."""
+    parts = urlsplit(url)
+    if (parts.hostname or "").lower() != RHOVER_MCP_HOST or url == PUBLIC_MCP_URL:
+        return []
+    return [
+        Finding(
+            where, f"Rhover's server in an assistant package must be the public route {PUBLIC_MCP_URL}, not {url!r}"
+        )
+    ]
+
+
 def _is_loopback(host: str) -> bool:
     if host == "localhost":
         return True
@@ -233,6 +249,7 @@ def check_mcp(root: Path, schemas: dict[str, dict], manifest: dict | None) -> li
         kind = server.get("type")
         if kind in ("streamable-http", "sse") and isinstance(server.get("url"), str):
             findings += _check_remote_url(server["url"], where)
+            findings += _check_public_route(server["url"], where)
             findings += _check_headers(server.get("headers", {}), where)
             if kind == "sse":
                 findings.append(Finding(where, "uses the deprecated HTTP+SSE transport", "warning"))

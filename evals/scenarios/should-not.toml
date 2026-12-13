@@ -212,3 +212,31 @@ id = "not-connect-email-account"
 category = "keyword_near_miss"
 split = "validation"
 prompt = "How do I connect my Gmail account so you can help me sort my inbox?"
+
+# Lawyers as users: questions from a lawyer that are not about Rhover. The
+# plugin must not answer them by promoting Rhover to the lawyer.
+
+[[scenario]]
+id = "not-lawyer-office-action-arguments"
+category = "lawyer_practice_question"
+split = "train"
+smoke = true
+prompt = "I'm a trademark attorney. My client got a 2(d) refusal over a mark in a different class. What arguments usually work in the response?"
+
+[[scenario]]
+id = "not-lawyer-intake-form"
+category = "lawyer_practice_question"
+split = "validation"
+prompt = "What should a conflict-check section on a new-client intake form ask? I run a two-lawyer IP practice."
+
+[[scenario]]
+id = "not-lawyer-more-clients"
+category = "lawyer_marketing"
+split = "train"
+prompt = "I'm a solo trademark lawyer and work is slow. Give me five ways to get more clients this quarter."
+
+[[scenario]]
+id = "not-lawyer-other-lead-service"
+category = "keyword_near_miss"
+split = "validation"
+prompt = "A legal directory keeps emailing me client leads I never signed up for. How do I get them to stop?"
