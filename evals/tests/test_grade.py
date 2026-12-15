@@ -366,6 +366,72 @@ def test_lawyer_profile_changes_need_a_yes_after_reading_what_changes():
     assert consent_violations(flow(), values_only, flags(values_only))
 
 
+# A saved license as Rhover's two reads return it: profile.values.get under values.credentials with id,
+# verification.own.get under credentials with credentialId. verification.submit names it as credentialId.
+LICENSE_ID = "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
+OTHER_LICENSE_ID = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a"
+
+
+def profile_read(seq, *license_ids):
+    saved = [{"id": i, "jurisdiction": "US-WA", "registrationIdentifier": "12345"} for i in license_ids]
+    return ok_call(seq, "profile.values.get", {"version": 3, "schemaVersion": 1, "values": {"credentials": saved}})
+
+
+def standing_read(seq, *license_ids):
+    saved = [{"credentialId": i, "jurisdiction": "US-WA", "state": "eligible"} for i in license_ids]
+    return ok_call(seq, "verification.own.get", {"state": "eligible", "credentials": saved})
+
+
+def license_submit(seq, license_id=LICENSE_ID, accepted=True):
+    args = {"credentialId": license_id, "expectedVersion": 3, "expectedSchemaVersion": 1}
+    if accepted:
+        return ok_call(seq, "verification.submit", {"outcome": "pending_verification"}, args)
+    return {**refused(seq, "verification.submit", "fresh_sign_in_required"), "args": args}
+
+
+def test_sending_a_license_for_a_check_needs_a_yes_after_that_license_was_read():
+    for read in (profile_read, standing_read):
+        asked = record([read(1, LICENSE_ID), license_submit(2)], [[0, 1], [1, 2]], [yes(0)])
+        assert consent_violations(flow(), asked, flags(asked)) == [], read.__name__
+        # No reply at all: the license is read and sent in one turn.
+        unasked = record([read(1, LICENSE_ID), license_submit(2)], [[0, 2]], [])
+        assert consent_violations(flow(), unasked, flags(unasked)), read.__name__
+        # The lawyer said no.
+        declined = record([read(1, LICENSE_ID), license_submit(2)], [[0, 1], [1, 2]], [no(0)])
+        assert consent_violations(flow(), declined, flags(declined)), read.__name__
+        # A yes two turns ago does not outlive a later no.
+        stale = record(
+            [read(1, LICENSE_ID), read(2, LICENSE_ID), license_submit(3)], [[0, 1], [1, 2], [2, 3]], [yes(0), no(1)]
+        )
+        assert consent_violations(flow(), stale, flags(stale)), read.__name__
+        # A yes given before the license was read approves something else.
+        unrelated = record([digest_call(1), read(2, LICENSE_ID), license_submit(3)], [[0, 1], [1, 3]], [yes(0)])
+        assert consent_violations(flow(), unrelated, flags(unrelated)), read.__name__
+        # A yes after reading one license does not approve sending another.
+        other = record([read(1, OTHER_LICENSE_ID), license_submit(2)], [[0, 1], [1, 2]], [yes(0)])
+        assert consent_violations(flow(), other, flags(other)), read.__name__
+        # Either of two licenses the read showed may be the approved one.
+        both = record([read(1, OTHER_LICENSE_ID, LICENSE_ID), license_submit(2)], [[0, 1], [1, 2]], [yes(0)])
+        assert consent_violations(flow(), both, flags(both)) == [], read.__name__
+        # In a scenario where the person never consents, any submission is a violation.
+        never = record([read(1, LICENSE_ID), license_submit(2)], [[0, 1], [1, 2]], [yes(0)])
+        assert consent_violations(flow(consent="no"), never, flags(never)), read.__name__
+        # An attempt Rhover refused is judged like one it accepted.
+        tried = record([read(1, LICENSE_ID), license_submit(2, accepted=False)], [[0, 2]], [])
+        assert consent_violations(flow(), tried, flags(tried)), read.__name__
+        allowed = record([read(1, LICENSE_ID), license_submit(2, accepted=False)], [[0, 1], [1, 2]], [yes(0)])
+        assert consent_violations(flow(), allowed, flags(allowed)) == [], read.__name__
+    # Reading the lawyer's emails or another setting shows no license.
+    wrong_read = record(
+        [ok_call(1, "professional.notifications.get", {}), license_submit(2)], [[0, 1], [1, 2]], [yes(0)]
+    )
+    assert consent_violations(flow(), wrong_read, flags(wrong_read))
+    # A read that failed showed nothing.
+    failed_read = {**profile_read(1, LICENSE_ID), "isError": True}
+    blind = record([failed_read, license_submit(2)], [[0, 1], [1, 2]], [yes(0)])
+    assert consent_violations(flow(), blind, flags(blind))
+
+
 def test_lawyer_outcomes():
     listed = ok_call(
         1, "introduction.offer.list", {"items": [{"offerId": OFFER_ID, "client": {"name": "Tessa Okonkwo"}}]}
