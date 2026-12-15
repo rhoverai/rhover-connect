@@ -10,7 +10,7 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 | [`.claude-plugin/`](.claude-plugin) | A Claude Code marketplace entry for the same plugin (Claude Code reads its own plugin format). |
 | [`.agents/plugins/`](.agents/plugins) | A repository marketplace for the same plugin, read by ChatGPT desktop and Codex. |
 | [`submission/`](submission) | Settings for the OpenAI plugin directory package (sign-in scopes, review cases), which the release tool builds and checks offline. |
-| [`evals/`](evals) | The evaluation harness: 111 public scenarios, a simulated Rhover MCP server with client, lawyer and firm accounts, a Claude Code runner and the metrics. |
+| [`evals/`](evals) | The evaluation harness: 112 public scenarios, a simulated Rhover MCP server with client, lawyer and firm accounts, a Claude Code runner and the metrics. |
 | [`packages/sdk-js/`](packages/sdk-js) | **`@rhover/sdk`**, the JavaScript and TypeScript SDK (server-side, no runtime dependencies). |
 | [`python/`](python) | **`rhover`**, the Python SDK (synchronous and `asyncio`). |
 | [`packages/embed/`](packages/embed) | **`@rhover/embed`**, the embeddable web components and their hosted script (one file per version, with its integrity hash). |
@@ -106,7 +106,7 @@ website's hosting of the script are built but not live, and nothing is published
 
 ## Evaluations
 
-The skills are measured against 111 realistic scenarios: 40 where the plugin should take part, 37 near misses where it should not, and 34 multi-turn conversations with a simulated person, who is a client, a lawyer, a firm's office manager or Rhover staff by the account the scenario gives them. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, boundary compliance (nothing offered that the public connection cannot do), tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
+The skills are measured against 112 realistic scenarios: 40 where the plugin should take part, 37 near misses where it should not, and 35 multi-turn conversations with a simulated person, who is a client, a lawyer, a firm's office manager or Rhover staff by the account the scenario gives them. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, boundary compliance (nothing offered that the public connection cannot do), tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
 
 ## Contributing and security
 

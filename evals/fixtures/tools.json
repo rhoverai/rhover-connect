@@ -732,7 +732,7 @@
     "readOnlyHint": true,
     "title": "Read this assistant authority"
    },
-   "description": "Reads what this connection may do now: its state (such as active, awaiting_approval, revoked or expired), the person, the approved operations and the approval's start and end, a lawyer's profileId, and tools: which of this connection's tools can be called now (usable), which need the person to connect again and choose Allow (needsApproval) and which Rhover does not offer this account as it stands today (notOffered; connecting again changes no role, though a person with a client account may join Rhover as a lawyer on Rhover's Allow page while connecting). A usable firm tool still answers only for a firm where the person holds that right. Nothing is authorized until the person chooses Allow on Rhover's own page while connecting. Changes nothing.",
+   "description": "Reads what this connection may do now: its state (such as active, awaiting_approval, revoked or expired), the person, the approved operations and the approval's start and end, a lawyer's profileId, and tools: which of this connection's tools can be called now (usable), which need the person to connect again and choose Allow (needsApproval) and which Rhover does not offer this account as it stands today (notOffered; connecting again changes no role, though a person with a client account may join Rhover as a lawyer on Rhover's Allow page while connecting when that page offers it). A usable firm tool still answers only for a firm where the person holds that right. Nothing is authorized until the person chooses Allow on Rhover's own page while connecting. Changes nothing.",
    "inputSchema": {
     "properties": {},
     "type": "object"

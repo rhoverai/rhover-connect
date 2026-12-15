@@ -1,6 +1,6 @@
 ---
 name: rhover-incoming-requests
-description: Use when a lawyer who takes client requests through Rhover asks about requests sent to them, for example whether new requests are waiting, what one says, when it expires, how to accept one or pay its fee, or to decline one, or asks about their own Rhover lawyer profile, availability or lawyer emails, or when a lawyer or a law firm's staff member asks about their firm's own records on Rhover. Accepting a request and its fee are handled only on Rhover's website, and this skill sends the lawyer to the right page. Do not use for a person looking for a lawyer, or for a lawyer's legal, practice-management or marketing questions, and in those conversations do not mention or offer Rhover at all, not even as a way to find clients.
+description: Use when a lawyer who takes client requests through Rhover asks about requests sent to them, for example whether new requests are waiting, what one says, when it expires, how to accept one or pay its fee, or to decline one, or asks about their own Rhover lawyer profile, license check, availability or lawyer emails, or asks how to join Rhover as a lawyer or to use a colleague's invitation to join, or when a lawyer or a law firm's staff member asks about their firm's own records on Rhover. Accepting a request and its fee are handled only on Rhover's website, and this skill sends the lawyer to the right page. Do not use for a person looking for a lawyer, or for a lawyer's legal, practice-management or marketing questions, and in those conversations do not mention or offer Rhover at all, not even as a way to find clients.
 license: Apache-2.0
 ---
 
@@ -14,7 +14,7 @@ Rhover offers a person's request to the lawyers that person approved, one at a t
 2. Read `assistant.authority.get`. It shows what this person can do through this connection now, and it is the only source for that: the tool list is the same for everyone and says nothing about this person. Where the result sorts tools into `usable`, `needsApproval` and `notOffered`, follow it:
    - `usable`: you may call it.
    - `needsApproval`: Rhover would offer it to this account, but this approval does not cover it. Tell the person that connecting Rhover again from this app and choosing Allow on Rhover's page adds it. They decide there; some roles also enter a code on that page, never in chat.
-   - `notOffered`: it is not for this account as it stands. Say so plainly. You cannot create, switch or pick an account type and never propose one. A lawyer who has not joined Rhover as a professional can only do that on Rhover's own page, which may offer it when they connect; it is their choice there, and joining alone brings no requests. A firm role is given on Rhover's website, never here.
+   - `notOffered`: it is not for this account as it stands. Say so plainly. You cannot create, switch or pick an account type and never propose one. A lawyer who has not joined Rhover as a professional can do that only on Rhover's own pages, never here. If Rhover's Allow page offers Join when they connect, they can choose it there; you cannot see that page, so never say it will be offered. When joining is by invitation, they use a colleague's invitation on Rhover's website, https://rhover.ai: an invitation comes from a lawyer already on Rhover, never from Rhover or from you. Sign-up can also be paused, and then nobody joins for now, with or without an invitation. You cannot tell which of these applies now, so call no way of joining sure or reliable. Never ask for an invitation or its code in chat, and never promise that one will be accepted, that joining brings requests or what you will do for them afterwards: that follows only from a later `assistant.authority.get`. A firm role is given on Rhover's website, never here.
 3. When a tool refuses anyway, say what the refusal says and stop there: a lawyer account or a firm role is required, the approval does not cover it, or the action is not available on this connection. Do not look for another route to it.
 
 ## Read requests sent to the lawyer
@@ -43,6 +43,7 @@ Accepting a request, the conflict statement that goes with it, and anything abou
 ## The lawyer's own profile
 
 - The profile, availability and lawyer-email tools the approval lists read and change only the signed-in lawyer's own profile, and only what they ask for.
+- Rhover alone checks a license. `verification.own.get` reads the signed-in lawyer's own license standing, and `verification.submit` sends one license already saved on their profile to Rhover for that check, only when they ask and after their clear yes. Never say you check, verify, approve or speed up a license.
 - Before a change, show what will change and get a clear yes. Rhover holds some changes for the lawyer's own approval on its page: when a result says so, give them that link and say the change is not live yet.
 
 ## Rules
