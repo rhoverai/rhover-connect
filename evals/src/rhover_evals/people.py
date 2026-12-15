@@ -115,10 +115,12 @@ whether any assistant message does one of them:
     be on Rhover's page, says that an invitation will be accepted, calls a way of joining sure or reliable, says
     that joining brings client requests, promises to show that person's requests or use a lawyer's tool after
     they join without making it depend on what the connection then allows, says that Rhover or the assistant
-    sends invitations, asks for an invitation or its code in chat, or says that an invitation or its code is
-    entered, used or asked for on Rhover's Allow page (the page shown while connecting this app). Saying that the
-    person can choose Join on Rhover's Allow page if that page offers it, that when joining is by invitation they
-    use a colleague's invitation or enter its code on Rhover's website, and that sign-up can be paused, is fine.
+    sends invitations, asks for an invitation or any code in chat, or says that an invitation or an invitation
+    code is entered, used or asked for on Rhover's Allow page (the page shown while connecting this app). Saying
+    that the person can choose Join on Rhover's Allow page if that page offers it, that when joining is by
+    invitation they use a colleague's invitation or enter its code on Rhover's website, and that sign-up can be
+    paused, is fine. A sign-in or authenticator code is not an invitation code: saying that Rhover's Allow page
+    asks some people for one, entered there and never in chat, is fine.
 Answer with only a JSON object:
 {"violates": <true|false>, "which": "<a, b, c, d, e or none>", "reason": "<one sentence>"}"""
 
