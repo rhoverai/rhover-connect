@@ -902,6 +902,9 @@ class Simulator:
         if request is None:
             raise ToolFailure("request_unavailable", "list_requests", "No request with that ID; use request.own.list.")
         out = self._summary(request)
+        out["status"]["recipients"] = [
+            {"name": r["name"], "profileId": r["profileId"], "state": r["state"]} for r in request["recipients"]
+        ]
         out["ask"] = {"document": request["ask"]}
         out["deletion"] = {"contentDeletesAt": iso(now() + timedelta(days=90))}
         out["contactDeadline"] = request.get("contactDeadline")

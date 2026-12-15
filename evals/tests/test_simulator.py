@@ -444,6 +444,26 @@ def test_existing_request_actions():
     assert error and out["error"]["code"] == "action_unavailable"
 
 
+def test_a_concern_names_a_lawyer_read_from_the_request():
+    # support.case.concern.create takes requestId and profileId from request.own.get (its operation document).
+    world = World(existing_requests=[{"requestId": str(uuid.uuid4()), "recipients": [["Quinn Haddad", "reviewing"]]}])
+    sim = Simulator(world)
+    request_id = next(iter(sim.requests))
+    error, read = call(sim, "request.own.get", {"requestId": request_id})
+    assert not error
+    [lawyer] = read["status"]["recipients"]
+    assert lawyer["name"] == "Quinn Haddad"
+    concern = {
+        "operationId": op(),
+        "requestId": read["requestId"],
+        "profileId": lawyer["profileId"],
+        "category": "contact_after_stop",
+        "details": "They emailed me after I stopped it.",
+    }
+    error, case = call(sim, "support.case.concern.create", concern)
+    assert not error and case["kind"] == "concern" and case["state"] == "waiting"
+
+
 def test_calls_are_logged(tmp_path):
     log = tmp_path / "log.jsonl"
     sim = Simulator(World(), log)

@@ -27,7 +27,15 @@ Without the connection you cannot stop or change a request, and no tool relays o
 
 ## Emails
 
-`client.notifications.get` shows which request emails Rhover sends. Only progress emails can be turned off, with `client.notifications.update`, and only when the person asks.
+`client.notifications.get` shows which request emails Rhover sends. Only progress emails can be turned off, with `client.notifications.update`, and only when the person asks. Say whether progress emails will turn on or off, and update only after the person clearly says yes to that.
+
+## Privacy, concerns and disconnecting
+
+Each of these needs the person's clear yes, in a reply after you said exactly what will happen:
+
+- `support.case.privacy.create` opens a privacy case with Rhover staff: a copy of their data, a correction or deletion. Say which one and that it opens a case for Rhover staff.
+- `support.case.concern.create` reports a concern about a lawyer one of their requests went to. Read the request with `request.own.get` first, and name the lawyer, the request and what the concern is about.
+- `assistant.authority.revoke` disconnects this app from their Rhover account and ends its access at once; requests already sent stay as they are.
 
 ## Rules
 
