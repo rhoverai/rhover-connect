@@ -159,7 +159,7 @@ See [`evals/README.md`](evals/README.md). In short:
 
 ```sh
 uv run rhover-evals run --suite smoke --arm both     # 27 scenarios, with and without the skills
-uv run rhover-evals run --suite full --arm both      # all 113
+uv run rhover-evals run --suite full --arm both      # all 115
 ```
 
 Runs use Claude Code signed in with a Claude subscription; the runner refuses API-key authentication. Results are written under `evals/runs/` (ignored by git) and stay out of this repository.

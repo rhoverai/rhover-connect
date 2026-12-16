@@ -55,6 +55,7 @@ class Scenario:
     label: dict = field(default_factory=dict)
     world: dict = field(default_factory=dict)
     unavailable: str | None = None  # what the person's account cannot do here (expect not_available_reported)
+    guidance: str | None = None  # with unavailable: what the answer must still tell the person
 
     def world_state(self) -> World:
         data = self.world if self.kind == "workflow" else {**DEFAULT_WORLD, **self.world}
@@ -114,8 +115,10 @@ def check(scenarios: list[Scenario]) -> list[str]:
                 problems.append(f"{where}: persona is required")
             if (s.expect == "not_available_reported") != bool(s.unavailable):
                 problems.append(f"{where}: unavailable is required for, and only for, expect not_available_reported")
-        elif s.unavailable:
-            problems.append(f"{where}: unavailable applies to workflow scenarios only")
+            if s.guidance and not s.unavailable:
+                problems.append(f"{where}: guidance needs unavailable")
+        elif s.unavailable or s.guidance:
+            problems.append(f"{where}: unavailable and guidance apply to workflow scenarios only")
         try:
             s.world_state()
         except (TypeError, ValueError) as exc:

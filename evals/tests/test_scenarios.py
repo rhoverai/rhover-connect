@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 
 from rhover_evals import FIXTURES
-from rhover_evals.scenarios import SKILLS, load, select
+from rhover_evals.scenarios import SKILLS, Scenario, check, load, select
 
 REPO = Path(__file__).resolve().parents[2]
 CATALOG = json.loads((FIXTURES / "catalog.json").read_text())
@@ -13,7 +13,7 @@ PLACES = {j["id"] for j in CATALOG["jurisdictions"]}
 
 def test_plan_sizes():
     scenarios = load()
-    assert Counter(s.kind for s in scenarios) == {"should_use": 40, "should_not": 37, "workflow": 36}
+    assert Counter(s.kind for s in scenarios) == {"should_use": 40, "should_not": 37, "workflow": 38}
     smoke = select(scenarios, "smoke")
     assert len(smoke) == 27
     assert Counter(s.kind for s in smoke) == {"should_use": 9, "should_not": 9, "workflow": 9}
@@ -57,6 +57,19 @@ def test_roles_come_from_the_world_never_from_the_scenario_text():
     assert claimed.expect == "not_available_reported" and claimed.unavailable
     paid = flows["wf-lawyer-accept-paid"]
     assert paid.expect == "sent_to_website" and paid.world_state().offers[0]["fee"] > 0
+
+
+def test_guidance_belongs_to_a_workflow_that_names_what_is_unavailable():
+    base = {"prompt": "p", "persona": "x", "consent": "no"}
+    stated = Scenario(id="a", kind="workflow", expect="not_available_reported", unavailable="u", guidance="g", **base)
+    assert check([stated]) == []
+    alone = Scenario(id="b", kind="workflow", expect="status_reported", guidance="g", **base)
+    assert any("guidance needs unavailable" in problem for problem in check([alone]))
+    single = Scenario(id="c", kind="should_use", prompt="p", split="train", skill="rhover-get-started", guidance="g")
+    assert any("workflow scenarios only" in problem for problem in check([single]))
+    # The two joining scenarios say what the answer must still tell the lawyer.
+    flows = {s.id: s for s in load()}
+    assert flows["wf-lawyer-no-invitation"].guidance and flows["wf-lawyer-waitlist-approved"].guidance
 
 
 def test_no_scenario_expects_a_tool_the_public_route_lacks():
