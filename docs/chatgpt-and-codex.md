@@ -8,7 +8,7 @@ Nothing in this repository uploads, publishes or submits anything, and no comman
 
 ## The public address
 
-Every assistant, ChatGPT and Codex included, connects to Rhover's one public MCP address,
+ChatGPT, Codex and every other assistant except Claude connect to Rhover's one public MCP address,
 `https://mcp.rhover.ai/mcp/directory`, which `plugin/mcp.json` names. It serves one fixed tool list to every caller,
 and what a person may do with it follows their own Rhover account and what they allow on Rhover's page: a client's own
 requests, and for a Rhover lawyer account also the requests sent to that lawyer and the lawyer's own profile.
