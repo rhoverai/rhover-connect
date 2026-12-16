@@ -80,6 +80,7 @@ def record(tmp_path, monkeypatch, **served):
     seen = []
     server, url = serve(seen, **served)
     monkeypatch.setattr(cli, "FIXTURES", tmp_path)
+    monkeypatch.setenv(cli.LIVE_ENV, "1")  # the deliberate opt-in; the URL is this loopback server
     try:
         code = cli.main(["record-tools", "--url", url])
     finally:

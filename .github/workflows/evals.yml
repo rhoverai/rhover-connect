@@ -54,6 +54,8 @@ jobs:
       SUITE: ${{ github.event_name == 'schedule' && 'full' || inputs.suite || 'smoke' }}
       ARM: ${{ github.event_name == 'schedule' && 'both' || inputs.arm || 'skill' }}
       RESULTS_DIR: ${{ vars.RHOVER_EVALS_RESULTS_DIR }}
+      # This workflow is the deliberate opt-in that rhover-evals run requires.
+      RHOVER_EVALS_LIVE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

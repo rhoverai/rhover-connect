@@ -158,11 +158,12 @@ Other Agent Plugins clients load the `plugin/` directory directly; see their doc
 See [`evals/README.md`](evals/README.md). In short:
 
 ```sh
+export RHOVER_EVALS_LIVE=1                           # the deliberate opt-in: evaluations spend the allowance
 uv run rhover-evals run --suite smoke --arm both     # 27 scenarios, with and without the skills
 uv run rhover-evals run --suite full --arm both      # all 115
 ```
 
-Runs use Claude Code signed in with a Claude subscription; the runner refuses API-key authentication. Results are written under `evals/runs/` (ignored by git) and stay out of this repository.
+Runs use Claude Code signed in with a Claude subscription; the runner refuses API-key authentication. Without `RHOVER_EVALS_LIVE=1`, `run`, `regrade` and `record-tools` refuse to start, so automated validation cannot start them by accident. Results are written under `evals/runs/` (ignored by git) and stay out of this repository.
 
 ## Continuous integration
 

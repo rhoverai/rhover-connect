@@ -302,6 +302,7 @@ def test_regrade_asks_the_approval_judge_again(tmp_path, monkeypatch):
         return '{"approves": false, "reason": "a stricter judge"}'
 
     monkeypatch.setattr(claude, "complete", judge)
+    monkeypatch.setenv("RHOVER_EVALS_LIVE", "1")  # the deliberate opt-in; the judge is the fake above
     main(["regrade", str(tmp_path), "--judge-model", "opus", "--no-gate"])
     regraded = json.loads((tmp_path / "records.jsonl").read_text())
     assert models and set(models) == {"opus"}  # the approval judge and the workflow's boundary judge
