@@ -38,7 +38,7 @@ A scenario's `world` gives the person their Rhover account: its kind (`actor`: c
 
 Claude Code must be installed and signed in with a Claude subscription (`claude auth login`). The runner checks this first and removes API-key variables from the environment, so runs never use API billing.
 
-`run`, `regrade` and `record-tools` call a model or Rhover's live service, so they refuse to start unless `RHOVER_EVALS_LIVE=1` is set: set it only when you mean to spend the allowance or contact Rhover. Automated validation, such as an agent running the repository's checks, never sets it and uses `check` and the unit tests instead.
+`run`, `regrade`, `try` and `record-tools` call a model or Rhover's live service, so they refuse to start unless `RHOVER_EVALS_LIVE=1` is set: set it only when you mean to spend the allowance or contact Rhover. Automated validation, such as an agent running the repository's checks, never sets it and uses `check` and the unit tests instead.
 
 ```sh
 uv run rhover-evals check                               # scenario files only, no model calls

@@ -26,6 +26,7 @@ LIVE_ENV = "RHOVER_EVALS_LIVE"
 LIVE_COMMANDS = {
     "run": "starts Claude Code sessions that spend a Claude subscription's allowance",
     "regrade": "calls Claude Code for its judges",
+    "try": "starts an interactive Claude Code session that calls a model",
     "record-tools": "calls Rhover's live MCP route and rewrites the fixtures",
 }
 
@@ -274,7 +275,9 @@ def main(argv: list[str] | None = None) -> int:
     regrade.add_argument("--judge-model", default="sonnet")
     regrade.add_argument("--no-gate", action="store_true")
 
-    try_cmd = sub.add_parser("try", help="chat with the plugin in Claude Code against the simulator")
+    try_cmd = sub.add_parser(
+        "try", help=f"chat with the plugin in Claude Code against the simulator (needs {LIVE_ENV}=1)"
+    )
     try_cmd.add_argument("--model", help="agent model alias or ID (default: Claude Code's)")
     try_cmd.add_argument("--world", type=Path, help="JSON file with simulator World fields")
     try_cmd.add_argument("--no-skills", action="store_true", help="load only the MCP server (the baseline)")

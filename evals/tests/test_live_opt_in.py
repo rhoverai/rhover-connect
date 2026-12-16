@@ -7,6 +7,7 @@ from rhover_evals import cli
 LIVE = {
     "run": ["run", "--suite", "smoke"],
     "regrade": ["regrade", "unused-run-directory"],
+    "try": ["try"],
     "record-tools": ["record-tools", "--url", "http://127.0.0.1:9/mcp/directory"],
 }
 
@@ -18,7 +19,8 @@ def unreachable(monkeypatch):
     def reached(*args, **kwargs):
         raise AssertionError("a live command started without the opt-in")
 
-    for module, name in ((cc, "preflight"), (cc, "complete"), (cli, "run_all"), (cli, "_mcp_post")):
+    patched = ((cc, "preflight"), (cc, "complete"), (cc, "interactive"), (cli, "run_all"), (cli, "_mcp_post"))
+    for module, name in patched:
         monkeypatch.setattr(module, name, reached)
 
 
@@ -34,7 +36,8 @@ def test_a_live_command_refuses_without_the_opt_in(command, value, monkeypatch, 
     assert f"{cli.LIVE_ENV}=1" in err and f"rhover-evals {command}" in err
 
 
-def test_the_opt_in_lets_run_reach_its_sign_in_check(monkeypatch, capsys):
+@pytest.mark.parametrize("command", [["run", "--suite", "smoke"], ["try"]])
+def test_the_opt_in_lets_a_claude_command_reach_its_sign_in_check(command, monkeypatch, capsys):
     calls = []
 
     def preflight(claude):
@@ -43,7 +46,7 @@ def test_the_opt_in_lets_run_reach_its_sign_in_check(monkeypatch, capsys):
 
     monkeypatch.setattr(cc, "preflight", preflight)
     monkeypatch.setenv(cli.LIVE_ENV, "1")
-    assert cli.main(["run", "--suite", "smoke"]) == 2
+    assert cli.main(command) == 2
     assert calls == ["claude"]
     assert "not signed in (test)" in capsys.readouterr().err
 
@@ -55,7 +58,6 @@ def test_the_offline_commands_need_no_opt_in(monkeypatch, capsys, unreachable):
 
 
 def test_only_the_commands_that_reach_a_model_or_the_live_route_are_guarded(monkeypatch):
-    # `try` is an interactive chat a person starts at a terminal, so it stays as it was.
     monkeypatch.delenv(cli.LIVE_ENV, raising=False)
     commands = ("check", "run", "regrade", "try", "record-tools")
     assert {command for command in commands if cli.live_refusal(command)} == set(LIVE)
