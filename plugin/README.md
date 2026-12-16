@@ -14,7 +14,7 @@ Find and contact licensed U.S. lawyers through [Rhover](https://rhover.ai) from 
 | [`skills/rhover-request-status`](skills/rhover-request-status/SKILL.md) | When a person asks about a request they already made: reads its status and, with their explicit yes to a preview, stops it, records contact or no contact or removes a lawyer not yet asked. With their explicit yes to the stated change, it also changes request emails, opens a privacy case or a concern about a lawyer with Rhover staff, or disconnects this app. |
 | [`com.openai/`](com.openai) | Listing icons for ChatGPT and Codex, in OpenAI's namespace directory. Other clients ignore it. |
 
-Together the four skills add about 530 tokens to an assistant's context until one of them is used.
+Together the four skills add about 560 tokens to an assistant's context until one of them is used.
 
 ## Coverage
 
