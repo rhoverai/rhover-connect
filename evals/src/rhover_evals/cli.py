@@ -137,6 +137,9 @@ def _mcp_post(url: str, method: str, token: str | None, params: dict | None = No
         "MCP-Protocol-Version": RECORD_PROTOCOL,
         "Mcp-Method": method,
     }
+    if method == "tools/call":
+        # This protocol names the tool in a header as well as in the body; Rhover refuses a call without it.
+        headers["Mcp-Name"] = (params or {})["name"]
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
@@ -182,8 +185,23 @@ def cmd_record_tools(args: argparse.Namespace) -> int:
     return 0
 
 
+def _canonical(value: object) -> object:
+    """Objects with their keys sorted and lists in their own order, at every depth."""
+    if isinstance(value, dict):
+        return {key: _canonical(value[key]) for key in sorted(value)}
+    if isinstance(value, list):
+        return [_canonical(item) for item in value]
+    return value
+
+
 def _write_fixture(name: str, data: dict) -> None:
-    (FIXTURES / name).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    """Write one fixture: its own fields in their order, and what Rhover returned with sorted keys.
+
+    A server may serialize an object's keys in any order. Sorting them keeps a new recording equal to the
+    last one, byte for byte, unless the content changed. Lists, such as the tool list, keep Rhover's order.
+    """
+    shaped = {key: _canonical(value) for key, value in data.items()}
+    (FIXTURES / name).write_text(json.dumps(shaped, indent=1, ensure_ascii=False) + "\n")
 
 
 def cmd_try(args: argparse.Namespace) -> int:
