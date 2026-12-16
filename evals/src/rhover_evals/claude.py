@@ -6,7 +6,9 @@ therefore ships a Claude Code marketplace entry
 (``.claude-plugin/marketplace.json``) that points at the portable package.
 For a run, this module builds a throwaway Claude Code plugin from that entry
 (the same skills and MCP server definition, with the server URL pointed at
-the loopback simulator) and loads it with ``--plugin-dir``. Validation keeps
+the loopback simulator) and loads it with ``--plugin-dir``. The entry names
+Claude's sign-in-first address; the simulator answers before sign-in, like the
+public route, because a headless session cannot sign in. Validation keeps
 the marketplace entry and the portable package in agreement.
 
 Every session is isolated from the operator's own setup: no user, project or

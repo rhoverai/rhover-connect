@@ -1,11 +1,16 @@
 import json
 import shutil
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from rhover_connect_tools.validate import (
+    CLAUDE_MCP_URL,
+    PUBLIC_MCP_URL,
+    check_claude_install_links,
     check_claude_marketplace,
     check_public_hygiene,
+    claude_servers,
     validate_plugin,
 )
 
@@ -81,6 +86,8 @@ def test_manifest_rules(plugin, change, expected):
         # Rhover's /mcp is for partner apps and the SDKs: an assistant package names the public route only.
         ({"type": "streamable-http", "url": "https://mcp.rhover.ai/mcp"}, "must be the public route"),
         ({"type": "streamable-http", "url": "https://mcp.rhover.ai/mcp/directory/"}, "must be the public route"),
+        # Claude's sign-in-first address belongs to Claude's own entries, never to the portable package.
+        ({"type": "streamable-http", "url": CLAUDE_MCP_URL}, "must be the public route"),
         ({"type": "streamable-http", "url": "https://MCP.rhover.ai/v1/agent"}, "must be the public route"),
         ({"type": "streamable-http", "url": "https://rhover.ai/mcp"}, "must be the public route"),
         ({"type": "streamable-http", "url": "https://www.rhover.ai/mcp/directory"}, "must be the public route"),
@@ -190,6 +197,87 @@ def test_marketplace_drift_is_reported(tmp_path):
     assert "version differs" in found
 
 
+def marketplace_copy(tmp_path):
+    shutil.copytree(REPO / "plugin", tmp_path / "plugin")
+    shutil.copytree(REPO / ".claude-plugin", tmp_path / ".claude-plugin")
+    return tmp_path / ".claude-plugin" / "marketplace.json"
+
+
+def test_claude_code_entry_names_the_sign_in_first_address():
+    portable = json.loads((REPO / "plugin" / "mcp.json").read_text())["mcpServers"]
+    entry = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())["plugins"][0]
+    assert portable == {"rhover": {"type": "streamable-http", "url": PUBLIC_MCP_URL}}
+    assert entry["mcpServers"] == {"rhover": {"type": "http", "url": CLAUDE_MCP_URL}}
+    assert CLAUDE_MCP_URL == "https://mcp.rhover.ai/mcp/claude" != PUBLIC_MCP_URL
+
+
+def test_claude_code_entry_on_the_public_route_is_reported(tmp_path):
+    # The public route answers before sign-in, so Claude would take Rhover for a server without sign-in.
+    path = marketplace_copy(tmp_path)
+    edit_json(path, lambda d: d["plugins"][0]["mcpServers"]["rhover"].update(url=PUBLIC_MCP_URL))
+    found = messages(check_claude_marketplace(tmp_path, tmp_path / "plugin"))
+    assert "mcpServers" in found and CLAUDE_MCP_URL in found
+
+
+def test_claude_code_entry_follows_the_portable_package_otherwise(tmp_path):
+    path = marketplace_copy(tmp_path)
+    assert check_claude_marketplace(tmp_path, tmp_path / "plugin") == []
+    edit_json(tmp_path / "plugin" / "mcp.json", lambda d: d["mcpServers"]["rhover"].update(headers={"X-A": "1"}))
+    assert "mcpServers" in messages(check_claude_marketplace(tmp_path, tmp_path / "plugin"))
+    edit_json(path, lambda d: d["plugins"][0]["mcpServers"]["rhover"].update(headers={"X-A": "1"}))
+    assert check_claude_marketplace(tmp_path, tmp_path / "plugin") == []
+
+
+def test_claude_servers_change_only_the_transport_name_and_rhovers_address():
+    portable = {
+        "rhover": {"type": "streamable-http", "url": PUBLIC_MCP_URL},
+        "other": {"type": "streamable-http", "url": "https://mcp.example.com/mcp/directory", "headers": {"X-A": "1"}},
+        "local": {"type": "stdio", "command": "node"},
+    }
+    assert claude_servers(portable) == {
+        "rhover": {"type": "http", "url": CLAUDE_MCP_URL},
+        "other": {"type": "http", "url": "https://mcp.example.com/mcp/directory", "headers": {"X-A": "1"}},
+        "local": {"type": "stdio", "command": "node"},
+    }
+    assert portable["rhover"] == {"type": "streamable-http", "url": PUBLIC_MCP_URL}
+
+
+# Built from parts, so the repository scan does not read these test strings as documentation links.
+CLAUDE_DIALOG = "https://claude" + ".ai/customize/connectors"
+CLAUDE_ADMIN_DIALOG = "https://claude" + ".ai/admin-settings/connectors"
+
+
+def install_link(base=CLAUDE_DIALOG, modal="add-custom-connector", url=CLAUDE_MCP_URL, extra=""):
+    return f"{base}?modal={modal}&connectorName=Rhover&connectorUrl={quote(url, safe='')}{extra}"
+
+
+def test_repository_claude_install_links_prefill_claudes_address():
+    assert check_claude_install_links(REPO) == []
+    # The check has something to hold: the guide shows the link for a person and the one for an organization.
+    guide = (REPO / "docs" / "claude-and-claude-code.md").read_text()
+    assert install_link() in guide and install_link(CLAUDE_ADMIN_DIALOG) in guide
+
+
+@pytest.mark.parametrize(
+    ("link", "expected"),
+    [
+        (install_link(), None),
+        (install_link(CLAUDE_ADMIN_DIALOG), None),
+        (install_link(url=PUBLIC_MCP_URL), "must prefill"),
+        (install_link(url="https://mcp.rhover.ai/mcp"), "must prefill"),
+        (install_link(modal="add-connector"), "modal=add-custom-connector"),
+        (install_link(extra="&auth=oauth"), "must carry exactly"),
+        (install_link(extra="&connectorUrl=https%3A%2F%2Felsewhere.example%2Fmcp"), "must carry exactly"),
+        (f"{CLAUDE_DIALOG}?modal=add-custom-connector&connectorName=Rhover", "must carry exactly"),
+    ],
+)
+def test_claude_install_link_rules(tmp_path, link, expected):
+    page = tmp_path / "page.md"
+    page.write_text(f"Add Rhover: [open Claude]({link}), or paste `{link}` in a browser.\n")
+    found = messages(check_claude_install_links(tmp_path, [page]))
+    assert (expected in found) if expected else found == ""
+
+
 def test_hygiene_flags_credentials_and_private_hosts(tmp_path):
     secret = tmp_path / "a.md"
     secret.write_text("token ghp_" + "a" * 36)
@@ -197,10 +285,18 @@ def test_hygiene_flags_credentials_and_private_hosts(tmp_path):
     host.write_text("see https://" + "internal-staging" + ".rhover.ai/x")
     public = tmp_path / "c.md"
     public.write_text("see https://mcp.rhover.ai/mcp and https://rhover.ai")
-    found = messages(check_public_hygiene(tmp_path, [secret, host, public]))
+    # An address inside a link's query is percent-encoded: it is read as the host it names.
+    encoded_public = tmp_path / "d.md"
+    encoded_public.write_text("open https://example.com/add?url=https%3A%2F%2Fmcp.rhover.ai%2Fmcp%2Fclaude")
+    encoded_private = tmp_path / "e.md"
+    private_host = "internal-staging" + ".rhover.ai"
+    encoded_private.write_text(f"open https://example.com/add?url=https%3A%2F%2F{private_host}%2Fx")
+    found = messages(check_public_hygiene(tmp_path, [secret, host, public, encoded_public, encoded_private]))
     assert "credential" in found
     assert "internal-staging" in found
     assert "c.md" not in found
+    assert "d.md" not in found
+    assert f"e.md: names non-public Rhover host {private_host!r}" in found
 
 
 def test_hygiene_flags_rhover_app_keys(tmp_path):

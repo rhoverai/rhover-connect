@@ -7,7 +7,7 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 | Path | What it is |
 |---|---|
 | [`plugin/`](plugin) | The **Rhover Agent Plugin**: four skills and Rhover's public MCP address, packaged to the [Agent Plugins 1.0.0](https://agent-plugins.org/specification) standard, with OpenAI's listing data in its own namespace. |
-| [`.claude-plugin/`](.claude-plugin) | A Claude Code marketplace entry for the same plugin (Claude Code reads its own plugin format). |
+| [`.claude-plugin/`](.claude-plugin) | A Claude Code marketplace entry for the same plugin (Claude Code reads its own plugin format), with Claude's sign-in-first address. |
 | [`.agents/plugins/`](.agents/plugins) | A repository marketplace for the same plugin, read by ChatGPT desktop and Codex. |
 | [`submission/`](submission) | Settings for the OpenAI plugin directory package (sign-in scopes, review cases), which the release tool builds and checks offline. |
 | [`evals/`](evals) | The evaluation harness: 115 public scenarios, a simulated Rhover MCP server with client, lawyer and firm accounts, a Claude Code runner and the metrics. |
@@ -16,13 +16,13 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 | [`packages/embed/`](packages/embed) | **`@rhover/embed`**, the embeddable web components and their hosted script (one file per version, with its integrity hash). |
 | [`packages/react/`](packages/react) | **`@rhover/react`**, React wrappers of the same components. |
 | [`openapi/`](openapi) | The pinned copy of Rhover's partner OpenAPI document the SDKs are generated from, with its source. |
-| [`docs/`](docs) | Guides for [backend REST, JavaScript and TypeScript](docs/backend-rest.md), [Python](docs/python.md), [web pages](docs/embed.md) and [ChatGPT and Codex](docs/chatgpt-and-codex.md). |
+| [`docs/`](docs) | Guides for [backend REST, JavaScript and TypeScript](docs/backend-rest.md), [Python](docs/python.md), [web pages](docs/embed.md), [ChatGPT and Codex](docs/chatgpt-and-codex.md) and [Claude and Claude Code](docs/claude-and-claude-code.md). |
 | [`examples/`](examples) | Complete example programs and pages; CI runs every one against a mock of the API (the pages in Google Chrome). |
 | [`schemas/`](schemas) | Vendored copies of the canonical Agent Plugins JSON Schemas used for validation. |
 | [`tools/`](tools) | Validation, SDK generation, the API mock, synchronization and release tooling for this repository, including the offline OpenAI submission check. |
 
 
-> **Status.** The plugin is built and passes the Agent Plugins schema validation, but Rhover's public MCP address for assistants (`https://mcp.rhover.ai/mcp/directory`) is not open yet: Rhover has to switch that route on in production and test it before anything here is published or listed. Until then the plugin installs and its skills load, but connecting to Rhover does not work, and no real assistant (Claude, ChatGPT, Codex, Grok Bot or another) has connected to it yet. The SDKs cover the operations in Rhover's partner OpenAPI document, person sign-in (OAuth with PKCE) and webhook verification with replay protection, and are tested only against a local mock built from that document: no public sandbox exists yet, so no test has run against Rhover's sandbox or production. The app routes they call with an app's secret key are built at Rhover but not live, and webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
+> **Status.** The plugin is built and passes the Agent Plugins schema validation, but Rhover's public MCP address for assistants (`https://mcp.rhover.ai/mcp/directory`) is not open yet, and neither is Claude's sign-in-first address of the same directory (`https://mcp.rhover.ai/mcp/claude`): Rhover has to switch those routes on in production and test them before anything here is published or listed. Until then the plugin installs and its skills load, but connecting to Rhover does not work, and no real assistant (Claude, ChatGPT, Codex, Grok Bot or another) has connected to it yet. The SDKs cover the operations in Rhover's partner OpenAPI document, person sign-in (OAuth with PKCE) and webhook verification with replay protection, and are tested only against a local mock built from that document: no public sandbox exists yet, so no test has run against Rhover's sandbox or production. The app routes they call with an app's secret key are built at Rhover but not live, and webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
 
 ## What the plugin does
 
@@ -40,7 +40,7 @@ Rhover is not a law firm and gives no legal advice. The skills never rank or rec
 
 ## Install
 
-The plugin needs no configuration and no credentials: the client connects to `https://mcp.rhover.ai/mcp/directory` over Streamable HTTP and handles Rhover sign-in itself. Every assistant uses this one address, whoever the person is.
+The plugin needs no configuration and no credentials: the client connects to `https://mcp.rhover.ai/mcp/directory` over Streamable HTTP and handles Rhover sign-in itself. Every assistant except Claude uses this one address, whoever the person is. Claude uses `https://mcp.rhover.ai/mcp/claude`, an entry to the same directory, with the same tools, that asks for sign-in on the first request. Claude reads a connector's sign-in method from how the server answers, so this address is meant to let it choose sign-in by itself, which is not yet checked in Claude's own apps. See [docs/claude-and-claude-code.md](docs/claude-and-claude-code.md).
 
 ### Clients that support Agent Plugins
 
@@ -65,9 +65,19 @@ Claude Code uses its own plugin format, so this repository also publishes a mark
 /plugin install rhover@rhover
 ```
 
-To try a local checkout without installing it, see [CONTRIBUTING.md](CONTRIBUTING.md#try-the-plugin-locally).
+The entry names Claude's address, so Rhover shows as needing sign-in: run `/mcp`, choose the Rhover server, sign in on Rhover's page and choose Allow. To try a local checkout without installing it, see [CONTRIBUTING.md](CONTRIBUTING.md#try-the-plugin-locally).
 
-### Assistants without plugin support
+### Claude (web, desktop and mobile)
+
+Add Rhover as a custom connector with Claude's address. This link opens Claude's Add custom connector dialog with the name and the address filled in, and nothing is added until you confirm:
+
+```text
+https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Rhover&connectorUrl=https%3A%2F%2Fmcp.rhover.ai%2Fmcp%2Fclaude
+```
+
+Keep the sign-in choice Claude marks Detected, choose Add, then Connect, sign in on Rhover's page and choose Allow. [docs/claude-and-claude-code.md](docs/claude-and-claude-code.md) has the steps for an organization, the checks to run first and how to move a connection that was added with the shared address.
+
+### Other assistants without plugin support
 
 Clients that accept remote MCP servers (custom connectors) can add `https://mcp.rhover.ai/mcp/directory` directly: the same public address the plugin uses, so a person has one Rhover connection per assistant. The address `https://mcp.rhover.ai/mcp` without `/directory` is for partner apps and the SDKs below, not for assistants. Clients that accept Agent Skills uploads can add the folders in [`plugin/skills/`](plugin/skills) as well.
 

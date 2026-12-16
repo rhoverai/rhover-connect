@@ -13,7 +13,9 @@ Every assistant, ChatGPT and Codex included, connects to Rhover's one public MCP
 and what a person may do with it follows their own Rhover account and what they allow on Rhover's page: a client's own
 requests, and for a Rhover lawyer account also the requests sent to that lawyer and the lawyer's own profile.
 Accepting a request, fees and payment, and Rhover staff work are not on it. The address `https://mcp.rhover.ai/mcp`
-without `/directory` is for partner apps and the SDKs; a package for an assistant never names it.
+without `/directory` is for partner apps and the SDKs; a package for an assistant never names it. Claude alone reaches
+the same directory at `https://mcp.rhover.ai/mcp/claude`, which asks for sign-in first
+([docs/claude-and-claude-code.md](claude-and-claude-code.md)); nothing for ChatGPT or Codex names that address.
 
 Rhover serves the public address only once it is switched on for an environment, and it is off by default. **Nothing
 may be published, listed or submitted before Rhover has switched it on in production and the checks below have passed

@@ -14,7 +14,9 @@ References (read 2026-12-04):
 When the manifest carries OpenAI listing data (``extensions["com.openai"]``),
 ``openai_listing`` also holds it to the public-directory limits, and the
 repository marketplace for ChatGPT desktop and Codex is checked beside the
-Claude Code one.
+Claude Code one. Claude's own entries (the Claude Code marketplace entry and
+any link to Claude's Add custom connector dialog) are held to Claude's
+sign-in-first address; every other package stays on the public route.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -74,6 +76,14 @@ PUBLIC_RHOVER_HOSTS = {"rhover.ai", "www.rhover.ai", "mcp.rhover.ai"}
 # follows a partner's or a staff member's grant and carries tools no assistant package may reach.
 RHOVER_MCP_HOST = "mcp.rhover.ai"
 PUBLIC_MCP_URL = f"https://{RHOVER_MCP_HOST}/mcp/directory"
+# Claude reads a server's sign-in method from how it answers. The public route answers before sign-in, so
+# Claude takes it for a server without sign-in. Claude's own entries therefore name the sign-in-first entry
+# to the same directory: the same tools and the same account rules, with sign-in asked for before anything else.
+CLAUDE_MCP_URL = f"https://{RHOVER_MCP_HOST}/mcp/claude"
+# Claude's documented link to its Add custom connector dialog and the only parameters it takes
+# (https://claude.com/docs/connectors/building/directory-vs-custom, read 2026-12-15).
+CLAUDE_INSTALL_LINK = re.compile(r"https://claude\.ai/(?:customize|admin-settings)/connectors\?[^\s<>)\]`\"']+")
+CLAUDE_INSTALL_PARAMS = ("modal", "connectorName", "connectorUrl")
 
 
 @dataclass(frozen=True)
@@ -398,6 +408,21 @@ CLAUDE_TRANSPORTS = {"streamable-http": "http", "sse": "sse", "stdio": "stdio"}
 CLAUDE_SHARED_FIELDS = ("version", "description", "license", "homepage", "repository", "keywords")
 
 
+def claude_servers(portable: dict) -> dict:
+    """The portable package's servers as Claude Code's entry declares them.
+
+    Claude Code names the transports differently, and Rhover's server by Claude's sign-in-first address.
+    """
+    servers = {}
+    for name, server in portable.items():
+        server = dict(server)
+        server["type"] = CLAUDE_TRANSPORTS.get(server.get("type"), server.get("type"))
+        if server.get("url") == PUBLIC_MCP_URL:
+            server["url"] = CLAUDE_MCP_URL
+        servers[name] = server
+    return servers
+
+
 def check_claude_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding]:
     """Keep .claude-plugin/marketplace.json equivalent to the portable package."""
     path = repo_root / ".claude-plugin" / "marketplace.json"
@@ -428,13 +453,34 @@ def check_claude_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding
         findings.append(Finding(where, f"skills must list exactly {expected}"))
     mcp_path = plugin_root / "mcp.json"
     portable = json.loads(mcp_path.read_text()).get("mcpServers", {}) if mcp_path.is_file() else {}
-    translated = {}
-    for name, server in portable.items():
-        server = dict(server)
-        server["type"] = CLAUDE_TRANSPORTS.get(server.get("type"), server.get("type"))
-        translated[name] = server
+    translated = claude_servers(portable)
     if entry.get("mcpServers", {}) != translated:
         findings.append(Finding(where, f"mcpServers must equal mcp.json translated for Claude Code: {translated}"))
+    return findings
+
+
+def check_claude_install_links(repo_root: Path, files: list[Path] | None = None) -> list[Finding]:
+    """Every link to Claude's Add custom connector dialog prefills Claude's address, with only Claude's parameters."""
+    findings = []
+    for path in files if files is not None else tracked_files(repo_root):
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        where = _rel(repo_root, path)
+        for link in sorted(set(CLAUDE_INSTALL_LINK.findall(text))):
+            pairs = parse_qsl(urlsplit(link).query, keep_blank_values=True)
+            query = dict(pairs)
+            if sorted(name for name, _ in pairs) != sorted(CLAUDE_INSTALL_PARAMS):
+                findings.append(
+                    Finding(where, f"Claude install link must carry exactly {', '.join(CLAUDE_INSTALL_PARAMS)}: {link}")
+                )
+            elif query["modal"] != "add-custom-connector":
+                findings.append(Finding(where, f"Claude install link must open modal=add-custom-connector: {link}"))
+            elif query["connectorUrl"] != CLAUDE_MCP_URL:
+                findings.append(Finding(where, f"Claude install link must prefill {CLAUDE_MCP_URL}: {link}"))
     return findings
 
 
@@ -461,7 +507,8 @@ def check_public_hygiene(repo_root: Path, files: list[Path] | None = None) -> li
         for pattern in SECRET_PATTERNS:
             if pattern.search(text):
                 findings.append(Finding(where, f"looks like a credential ({pattern.pattern[:24]}...)"))
-        for host in {m.group(1).lower() for m in RHOVER_HOST.finditer(text)}:
+        # Percent-decoded first, so an address inside a link's query is read as the host it names.
+        for host in {m.group(1).lower() for m in RHOVER_HOST.finditer(unquote(text))}:
             if host not in PUBLIC_RHOVER_HOSTS:
                 findings.append(Finding(where, f"names non-public Rhover host {host!r}"))
     return findings
@@ -499,6 +546,7 @@ def main(argv: list[str] | None = None) -> int:
     findings += check_agents_marketplace(repo, plugin)
     if not args.no_hygiene:
         findings += check_public_hygiene(repo)
+        findings += check_claude_install_links(repo)
     if args.check_upstream:
         findings += check_upstream_schemas(schemas)
     for finding in findings:
