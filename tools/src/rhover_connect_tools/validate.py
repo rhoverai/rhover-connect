@@ -14,7 +14,8 @@ References (read 2026-12-04):
 When the manifest carries OpenAI listing data (``extensions["com.openai"]``),
 ``openai_listing`` also holds it to the public-directory limits, and the
 repository marketplace for ChatGPT desktop and Codex is checked beside the
-Claude Code one.
+Claude Code one. The Claude Code marketplace entry is held to Claude's
+sign-in-first address; every other package stays on the public route.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -74,6 +75,10 @@ PUBLIC_RHOVER_HOSTS = {"rhover.ai", "www.rhover.ai", "mcp.rhover.ai"}
 # follows a partner's or a staff member's grant and carries tools no assistant package may reach.
 RHOVER_MCP_HOST = "mcp.rhover.ai"
 PUBLIC_MCP_URL = f"https://{RHOVER_MCP_HOST}/mcp/directory"
+# Claude reads a server's sign-in method from how it answers. The public route answers before sign-in, so
+# Claude takes it for a server without sign-in. Claude's own entries therefore name the sign-in-first entry
+# to the same directory: the same tools and the same account rules, with sign-in asked for before anything else.
+CLAUDE_MCP_URL = f"https://{RHOVER_MCP_HOST}/mcp/claude"
 
 
 @dataclass(frozen=True)
@@ -398,6 +403,21 @@ CLAUDE_TRANSPORTS = {"streamable-http": "http", "sse": "sse", "stdio": "stdio"}
 CLAUDE_SHARED_FIELDS = ("version", "description", "license", "homepage", "repository", "keywords")
 
 
+def claude_servers(portable: dict) -> dict:
+    """The portable package's servers as Claude Code's entry declares them.
+
+    Claude Code names the transports differently, and Rhover's server by Claude's sign-in-first address.
+    """
+    servers = {}
+    for name, server in portable.items():
+        server = dict(server)
+        server["type"] = CLAUDE_TRANSPORTS.get(server.get("type"), server.get("type"))
+        if server.get("url") == PUBLIC_MCP_URL:
+            server["url"] = CLAUDE_MCP_URL
+        servers[name] = server
+    return servers
+
+
 def check_claude_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding]:
     """Keep .claude-plugin/marketplace.json equivalent to the portable package."""
     path = repo_root / ".claude-plugin" / "marketplace.json"
@@ -428,11 +448,7 @@ def check_claude_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding
         findings.append(Finding(where, f"skills must list exactly {expected}"))
     mcp_path = plugin_root / "mcp.json"
     portable = json.loads(mcp_path.read_text()).get("mcpServers", {}) if mcp_path.is_file() else {}
-    translated = {}
-    for name, server in portable.items():
-        server = dict(server)
-        server["type"] = CLAUDE_TRANSPORTS.get(server.get("type"), server.get("type"))
-        translated[name] = server
+    translated = claude_servers(portable)
     if entry.get("mcpServers", {}) != translated:
         findings.append(Finding(where, f"mcpServers must equal mcp.json translated for Claude Code: {translated}"))
     return findings
@@ -461,7 +477,8 @@ def check_public_hygiene(repo_root: Path, files: list[Path] | None = None) -> li
         for pattern in SECRET_PATTERNS:
             if pattern.search(text):
                 findings.append(Finding(where, f"looks like a credential ({pattern.pattern[:24]}...)"))
-        for host in {m.group(1).lower() for m in RHOVER_HOST.finditer(text)}:
+        # Percent-decoded first, so an address inside a link's query is read as the host it names.
+        for host in {m.group(1).lower() for m in RHOVER_HOST.finditer(unquote(text))}:
             if host not in PUBLIC_RHOVER_HOSTS:
                 findings.append(Finding(where, f"names non-public Rhover host {host!r}"))
     return findings

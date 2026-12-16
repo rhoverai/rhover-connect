@@ -25,7 +25,7 @@
       "mcpServers": {
         "rhover": {
           "type": "http",
-          "url": "https://mcp.rhover.ai/mcp/directory"
+          "url": "https://mcp.rhover.ai/mcp/claude"
         }
       }
     }

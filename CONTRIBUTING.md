@@ -8,7 +8,7 @@ Thank you for helping. This guide covers the repository layout, local developmen
 - **The Agent Plugins standard comes first.** `plugin/` must stay a conformant [Agent Plugins 1.0.0](https://agent-plugins.org/specification) package. Add a client-specific extension only when the standard has no mechanism for what a client needs, and keep it in the namespace directory the specification requires. Claude Code support lives outside the package, in `.claude-plugin/marketplace.json`, because Claude Code reads its own plugin format.
 - **Consent is not negotiable.** No change may let an assistant send, stop or change anything for a person without that person's explicit yes to the exact preview. The evaluation gate for consent compliance is 100 percent.
 - **No promotion.** Skills must not suggest Rhover where the person did not ask for a lawyer for a matter Rhover covers.
-- **One connection, by the person's own account.** Every package for an assistant names Rhover's one public address, `https://mcp.rhover.ai/mcp/directory` (`rc-validate` refuses any other Rhover address there; `/mcp` without `/directory` is for partner apps and the SDKs). What a person may do follows their own Rhover account and what they allow on Rhover's page: a skill never asks for, states or chooses a role, never promises a separate approval link, and never offers accepting a request for a lawyer, anything about fees or payment, or Rhover staff work.
+- **One connection, by the person's own account.** Every package for an assistant names Rhover's one public address, `https://mcp.rhover.ai/mcp/directory` (`rc-validate` refuses any other Rhover address there; `/mcp` without `/directory` is for partner apps and the SDKs). The one exception is Claude: its own entries, the Claude Code marketplace entry and any link to Claude's Add custom connector dialog, name `https://mcp.rhover.ai/mcp/claude`, the entry to the same directory that asks for sign-in on the first request, because Claude reads a connector's sign-in method from how the server answers (see [docs/claude-and-claude-code.md](docs/claude-and-claude-code.md)). `rc-validate` holds the Claude Code entry to that address and keeps it out of `plugin/mcp.json`. Never add a second tool list or a Claude-only copy of a skill for it. What a person may do follows their own Rhover account and what they allow on Rhover's page: a skill never asks for, states or chooses a role, never promises a separate approval link, and never offers accepting a request for a lawyer, anything about fees or payment, or Rhover staff work.
 
 ## Layout
 
@@ -18,7 +18,7 @@ plugin/                  the Agent Plugin (the package clients load)
   mcp.json               Rhover's remote MCP server (canonical: no client-specific fields)
   skills/<name>/SKILL.md the skills (Agent Skills format)
   com.openai/            OpenAI listing icons (the namespace directory Agent Plugins section 8 requires)
-.claude-plugin/          Claude Code marketplace entry for plugin/
+.claude-plugin/          Claude Code marketplace entry for plugin/, with Claude's sign-in-first address
 .agents/plugins/         repository marketplace for plugin/, read by ChatGPT desktop and Codex
 submission/openai.toml   OpenAI plugin directory package settings (sign-in scopes, review cases)
 openapi/                 Rhover's partner OpenAPI document (pinned), its source, the provisional overlay
@@ -64,7 +64,7 @@ for skill in plugin/skills/*/; do
 done
 ```
 
-`rc-validate` checks `plugin.json` and `mcp.json` against the canonical JSON Schemas and the rules the specification states in prose: HTTPS for non-loopback servers, no user information or fragments in URLs, no credentials in headers or environment values, matching schema versions, plugin-relative paths, path containment, skill discovery from immediate children of `skills/`, the Agent Skills frontmatter and size guidance, and a clean plugin root. It also keeps the Claude Code marketplace entry and the `.agents/plugins` marketplace equivalent to the portable package, and holds the OpenAI listing data in `plugin.json` to the plugin directory's final submission limits (see [docs/chatgpt-and-codex.md](docs/chatgpt-and-codex.md)).
+`rc-validate` checks `plugin.json` and `mcp.json` against the canonical JSON Schemas and the rules the specification states in prose: HTTPS for non-loopback servers, no user information or fragments in URLs, no credentials in headers or environment values, matching schema versions, plugin-relative paths, path containment, skill discovery from immediate children of `skills/`, the Agent Skills frontmatter and size guidance, and a clean plugin root. It also keeps the Claude Code marketplace entry and the `.agents/plugins` marketplace equivalent to the portable package (the Claude Code entry differs only in Claude's transport name and Claude's address), and holds the OpenAI listing data in `plugin.json` to the plugin directory's final submission limits (see [docs/chatgpt-and-codex.md](docs/chatgpt-and-codex.md)).
 
 ## SDKs
 
@@ -137,7 +137,7 @@ uv run rhover-evals try                 # the plugin as shipped
 uv run rhover-evals try --no-skills     # only the MCP server, for comparison
 ```
 
-The session is isolated from your own Claude Code setup (no other plugins, settings or connectors). To install the plugin from your checkout instead:
+The session is isolated from your own Claude Code setup (no other plugins, settings or connectors). The simulator answers before sign-in, like the shared address, so this never shows the sign-in Claude's own address asks for first. To install the plugin from your checkout instead:
 
 ```text
 /plugin marketplace add /path/to/rhover-connect

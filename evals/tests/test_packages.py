@@ -1,8 +1,9 @@
-"""The assembled packages: every assistant entry point reaches Rhover one way, and promises only what it serves.
+"""The assembled packages: every assistant entry point reaches Rhover's one directory, and promises only what it serves.
 
 These build the packages the way a host receives them (the portable plugin, the Claude Code plugin the
 evaluations load, the ChatGPT and Codex marketplace entry and the OpenAI submission ZIP) and hold them to the
-recorded public route: one address, and no tool the route lacks.
+recorded public route: its address, or for Claude the sign-in-first address of the same directory, and no tool
+the route lacks.
 """
 
 import json
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from rhover_connect_tools import openai_submission
-from rhover_connect_tools.validate import PUBLIC_MCP_URL
+from rhover_connect_tools.validate import CLAUDE_MCP_URL, PUBLIC_MCP_URL, claude_servers
 from rhover_evals import FIXTURES
 from rhover_evals.claude import build_plugin, marketplace_entry
 
@@ -37,11 +38,13 @@ def openai_zip(tmp_path_factory):
         return {name: archive.read(name).decode() for name in archive.namelist() if name.endswith((".json", ".md"))}
 
 
-def test_every_assistant_entry_point_names_the_one_public_address(tmp_path, openai_zip):
+def test_every_assistant_entry_point_names_its_address_of_the_one_directory(tmp_path, openai_zip):
     portable = json.loads((PLUGIN / "mcp.json").read_text())["mcpServers"]
     assert [s["url"] for s in portable.values()] == [PUBLIC_MCP_URL]
+    # Claude alone asks for sign-in first: its entry is the portable one with only Rhover's address changed.
     claude_code = marketplace_entry()["mcpServers"]
-    assert [s["url"] for s in claude_code.values()] == [PUBLIC_MCP_URL]
+    assert [s["url"] for s in claude_code.values()] == [CLAUDE_MCP_URL]
+    assert claude_code == claude_servers(portable)
     chatgpt = json.loads((REPO / ".agents" / "plugins" / "marketplace.json").read_text())["plugins"]
     assert [p["source"]["path"] for p in chatgpt] == ["./plugin"]  # ChatGPT and Codex read plugin/mcp.json itself
     submitted = json.loads(openai_zip["mcp.json"])["mcpServers"]
