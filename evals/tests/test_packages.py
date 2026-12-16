@@ -56,6 +56,18 @@ def test_every_assistant_entry_point_names_its_address_of_the_one_directory(tmp_
     assert sorted(p.name for p in (built / "skills").iterdir()) == SKILLS
 
 
+def test_skills_that_start_with_the_guide_allow_for_a_host_that_asks_for_sign_in_first():
+    # At Claude's address no tool answers before sign-in, the guide included. A skill that starts with the
+    # guide says so, in the one copy every host loads, and no longer says the guide always answers first.
+    for name in ("rhover-find-professional", "rhover-get-started"):
+        text = (PLUGIN / "skills" / name / "SKILL.md").read_text()
+        (step,) = [line for line in text.splitlines() if line.startswith("1.") and "Call `introduction.guide`" in line]
+        assert "here this app offers Rhover's tools before the person connects" in step, name
+        assert "Where the app asks for sign-in first" in step, name
+        assert "only Rhover tool that answers before the person connects." not in text, name
+        assert "it needs no sign-in and returns" not in text, name
+
+
 def test_openai_package_asks_for_the_owners_scopes_and_no_profile(openai_zip):
     server = next(iter(json.loads(openai_zip["mcp.json"])["mcpServers"].values()))
     auth = server["extensions"]["com.openai"]["auth"]
