@@ -51,8 +51,7 @@ Rhover is not in Claude's Connectors Directory, so a person adds it as a custom 
 3. Choose **Add**, then **Connect**. Claude opens Rhover's page: sign in there and choose **Allow**.
 
 The link only fills in the form. Claude shows that the values came from a link, and nothing is added until the person
-confirms. `rc-validate` holds every such link in this repository to Claude's three documented parameters and to this
-address.
+confirms.
 
 On a Team or Enterprise plan an Owner adds the connector for the organization, and each member then connects with
 their own Rhover account. The same link on the admin path opens the organization's dialog:

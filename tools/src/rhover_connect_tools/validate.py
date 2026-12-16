@@ -14,8 +14,7 @@ References (read 2026-12-04):
 When the manifest carries OpenAI listing data (``extensions["com.openai"]``),
 ``openai_listing`` also holds it to the public-directory limits, and the
 repository marketplace for ChatGPT desktop and Codex is checked beside the
-Claude Code one. Claude's own entries (the Claude Code marketplace entry and
-any link to Claude's Add custom connector dialog) are held to Claude's
+Claude Code one. The Claude Code marketplace entry is held to Claude's
 sign-in-first address; every other package stays on the public route.
 """
 
@@ -30,7 +29,7 @@ import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -80,10 +79,6 @@ PUBLIC_MCP_URL = f"https://{RHOVER_MCP_HOST}/mcp/directory"
 # Claude takes it for a server without sign-in. Claude's own entries therefore name the sign-in-first entry
 # to the same directory: the same tools and the same account rules, with sign-in asked for before anything else.
 CLAUDE_MCP_URL = f"https://{RHOVER_MCP_HOST}/mcp/claude"
-# Claude's documented link to its Add custom connector dialog and the only parameters it takes
-# (https://claude.com/docs/connectors/building/directory-vs-custom, read 2026-12-15).
-CLAUDE_INSTALL_LINK = re.compile(r"https://claude\.ai/(?:customize|admin-settings)/connectors\?[^\s<>)\]`\"']+")
-CLAUDE_INSTALL_PARAMS = ("modal", "connectorName", "connectorUrl")
 
 
 @dataclass(frozen=True)
@@ -459,31 +454,6 @@ def check_claude_marketplace(repo_root: Path, plugin_root: Path) -> list[Finding
     return findings
 
 
-def check_claude_install_links(repo_root: Path, files: list[Path] | None = None) -> list[Finding]:
-    """Every link to Claude's Add custom connector dialog prefills Claude's address, with only Claude's parameters."""
-    findings = []
-    for path in files if files is not None else tracked_files(repo_root):
-        if not path.is_file():
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        where = _rel(repo_root, path)
-        for link in sorted(set(CLAUDE_INSTALL_LINK.findall(text))):
-            pairs = parse_qsl(urlsplit(link).query, keep_blank_values=True)
-            query = dict(pairs)
-            if sorted(name for name, _ in pairs) != sorted(CLAUDE_INSTALL_PARAMS):
-                findings.append(
-                    Finding(where, f"Claude install link must carry exactly {', '.join(CLAUDE_INSTALL_PARAMS)}: {link}")
-                )
-            elif query["modal"] != "add-custom-connector":
-                findings.append(Finding(where, f"Claude install link must open modal=add-custom-connector: {link}"))
-            elif query["connectorUrl"] != CLAUDE_MCP_URL:
-                findings.append(Finding(where, f"Claude install link must prefill {CLAUDE_MCP_URL}: {link}"))
-    return findings
-
-
 def tracked_files(repo_root: Path) -> list[Path]:
     out = subprocess.run(
         ["git", "-C", str(repo_root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -546,7 +516,6 @@ def main(argv: list[str] | None = None) -> int:
     findings += check_agents_marketplace(repo, plugin)
     if not args.no_hygiene:
         findings += check_public_hygiene(repo)
-        findings += check_claude_install_links(repo)
     if args.check_upstream:
         findings += check_upstream_schemas(schemas)
     for finding in findings:

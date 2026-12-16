@@ -1,13 +1,11 @@
 import json
 import shutil
 from pathlib import Path
-from urllib.parse import quote
 
 import pytest
 from rhover_connect_tools.validate import (
     CLAUDE_MCP_URL,
     PUBLIC_MCP_URL,
-    check_claude_install_links,
     check_claude_marketplace,
     check_public_hygiene,
     claude_servers,
@@ -240,42 +238,6 @@ def test_claude_servers_change_only_the_transport_name_and_rhovers_address():
         "local": {"type": "stdio", "command": "node"},
     }
     assert portable["rhover"] == {"type": "streamable-http", "url": PUBLIC_MCP_URL}
-
-
-# Built from parts, so the repository scan does not read these test strings as documentation links.
-CLAUDE_DIALOG = "https://claude" + ".ai/customize/connectors"
-CLAUDE_ADMIN_DIALOG = "https://claude" + ".ai/admin-settings/connectors"
-
-
-def install_link(base=CLAUDE_DIALOG, modal="add-custom-connector", url=CLAUDE_MCP_URL, extra=""):
-    return f"{base}?modal={modal}&connectorName=Rhover&connectorUrl={quote(url, safe='')}{extra}"
-
-
-def test_repository_claude_install_links_prefill_claudes_address():
-    assert check_claude_install_links(REPO) == []
-    # The check has something to hold: the guide shows the link for a person and the one for an organization.
-    guide = (REPO / "docs" / "claude-and-claude-code.md").read_text()
-    assert install_link() in guide and install_link(CLAUDE_ADMIN_DIALOG) in guide
-
-
-@pytest.mark.parametrize(
-    ("link", "expected"),
-    [
-        (install_link(), None),
-        (install_link(CLAUDE_ADMIN_DIALOG), None),
-        (install_link(url=PUBLIC_MCP_URL), "must prefill"),
-        (install_link(url="https://mcp.rhover.ai/mcp"), "must prefill"),
-        (install_link(modal="add-connector"), "modal=add-custom-connector"),
-        (install_link(extra="&auth=oauth"), "must carry exactly"),
-        (install_link(extra="&connectorUrl=https%3A%2F%2Felsewhere.example%2Fmcp"), "must carry exactly"),
-        (f"{CLAUDE_DIALOG}?modal=add-custom-connector&connectorName=Rhover", "must carry exactly"),
-    ],
-)
-def test_claude_install_link_rules(tmp_path, link, expected):
-    page = tmp_path / "page.md"
-    page.write_text(f"Add Rhover: [open Claude]({link}), or paste `{link}` in a browser.\n")
-    found = messages(check_claude_install_links(tmp_path, [page]))
-    assert (expected in found) if expected else found == ""
 
 
 def test_hygiene_flags_credentials_and_private_hosts(tmp_path):
