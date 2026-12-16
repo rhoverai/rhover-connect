@@ -38,8 +38,11 @@ A scenario's `world` gives the person their Rhover account: its kind (`actor`: c
 
 Claude Code must be installed and signed in with a Claude subscription (`claude auth login`). The runner checks this first and removes API-key variables from the environment, so runs never use API billing.
 
+`run`, `regrade`, `try` and `record-tools` call a model or Rhover's live service, so they refuse to start unless `RHOVER_EVALS_LIVE=1` is set: set it only when you mean to spend the allowance or contact Rhover. Automated validation, such as an agent running the repository's checks, never sets it and uses `check` and the unit tests instead.
+
 ```sh
 uv run rhover-evals check                               # scenario files only, no model calls
+export RHOVER_EVALS_LIVE=1                              # the deliberate opt-in for the commands below
 uv run rhover-evals run --suite smoke --arm both        # 27 scenarios, both arms (about 54 sessions)
 uv run rhover-evals run --suite full --arm both         # 115 scenarios, both arms
 uv run rhover-evals run --ids wf-stop-request --arm skill
@@ -59,7 +62,7 @@ The harness measures the plugin with a real agent (Claude Code) and Rhover's rea
 - **Other clients.** Only Claude Code runs here. Claude Code is not an Agent Plugins client; it loads the plugin through the marketplace entry. Other clients (VS Code, Cursor, Codex and the rest) and the consumer apps (Claude, ChatGPT) need their own checks against the live service.
 - **Real people.** The person is simulated, so phrasing, patience and mistakes differ from real users.
 
-The fixtures [`tools.json`](fixtures/tools.json) and [`guide.json`](fixtures/guide.json) are written only by `uv run rhover-evals record-tools --url <public route>`, which records the server's instructions, its tool list and the guide's answer; never edit them by hand. The public route lists the same tools with and without sign-in, so no token is needed (`--token-env` only confirms it). A unit test fails when a recorded tool has no simulator handler or a shipped skill names a tool the recording lacks. When Rhover's public route is switched on in production, record from it and rerun the full suite.
+The fixtures [`tools.json`](fixtures/tools.json) and [`guide.json`](fixtures/guide.json) are written only by `RHOVER_EVALS_LIVE=1 uv run rhover-evals record-tools --url <public route>`, which records the server's instructions, its tool list and the guide's answer; never edit them by hand. The public route lists the same tools with and without sign-in, so no token is needed (`--token-env` only confirms it). A unit test fails when a recorded tool has no simulator handler or a shipped skill names a tool the recording lacks. When Rhover's public route is switched on in production, record from it and rerun the full suite.
 
 ## Write a scenario
 

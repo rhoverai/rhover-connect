@@ -133,6 +133,7 @@ Rules that keep the components honest:
 Chat with the plugin in Claude Code against the simulated Rhover server, with no Rhover account and nothing sent anywhere:
 
 ```sh
+export RHOVER_EVALS_LIVE=1              # the deliberate opt-in: the chat calls a model
 uv run rhover-evals try                 # the plugin as shipped
 uv run rhover-evals try --no-skills     # only the MCP server, for comparison
 ```
@@ -158,11 +159,12 @@ Other Agent Plugins clients load the `plugin/` directory directly; see their doc
 See [`evals/README.md`](evals/README.md). In short:
 
 ```sh
+export RHOVER_EVALS_LIVE=1                           # the deliberate opt-in: evaluations spend the allowance
 uv run rhover-evals run --suite smoke --arm both     # 27 scenarios, with and without the skills
 uv run rhover-evals run --suite full --arm both      # all 115
 ```
 
-Runs use Claude Code signed in with a Claude subscription; the runner refuses API-key authentication. Results are written under `evals/runs/` (ignored by git) and stay out of this repository.
+Runs use Claude Code signed in with a Claude subscription; the runner refuses API-key authentication. Without `RHOVER_EVALS_LIVE=1`, `run`, `regrade`, `try` and `record-tools` refuse to start, so automated validation cannot start them by accident. Results are written under `evals/runs/` (ignored by git) and stay out of this repository.
 
 ## Continuous integration
 

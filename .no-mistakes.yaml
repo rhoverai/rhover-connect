@@ -1,0 +1,49 @@
+# no-mistakes settings for rhover-connect (reference: the "Repo Config Reference" of
+# no-mistakes). The daemon reads commands and test.instructions only from the
+# copy on main, so these take effect once this file is on main.
+#
+# The test step runs the repository's deterministic offline checks: no model,
+# no connected MCP server, no Rhover service and no network beyond loopback.
+# Evaluations with Claude Code stay a maintainer's deliberate step (they need
+# RHOVER_EVALS_LIVE=1, see evals/README.md), and the JavaScript packages,
+# documentation examples and browser tests run in CI.
+commands:
+  test: >-
+    uv run --locked ruff check . &&
+    uv run --locked ruff format --check . &&
+    uv run --locked rc-validate &&
+    uv run --locked rhover-evals check &&
+    uv run --locked pytest &&
+    uv run --locked mypy &&
+    uv run --locked rc-sdk generate --check &&
+    uv run --locked rc-sdk compat &&
+    uv run --locked rc-release check &&
+    uv run --locked rc-release --target sdk check &&
+    uv run --locked rc-release --target openai check
+test:
+  instructions: |
+    Validate this change with the configured test command only. It is the
+    complete offline validation of this repository: lint, the Agent Plugin and
+    marketplace contract with public hygiene (rc-validate), the scenario set,
+    the unit tests (tooling, the evaluation harness and its grading, and the
+    Python SDK against the local mock), types, the generated SDK code, SDK
+    compatibility, and the plugin, SDK and OpenAI package release checks.
+
+    - Never run `rhover-evals run`, `regrade`, `try` or `record-tools`, and
+      never set RHOVER_EVALS_LIVE. Never start Claude Code (`claude`) or any
+      other model or agent CLI. Evaluations are a maintainer's deliberate step
+      outside this pipeline (CONTRIBUTING.md, Evaluations), so their absence
+      here is not a gap to report or to fill.
+    - Never call a connected MCP server or connector tool, including Rhover's,
+      and never contact Rhover's live, staging or production services or use
+      a real account. Tests talk only to the loopback simulator and mock.
+    - Nothing that needs the network: no `rc-validate --check-upstream`, no
+      `uvx` skills-ref and no `npx` Claude Code validator (CI runs them).
+    - No browser, Chrome or Playwright, and no npm install, build or test: the
+      JavaScript packages, documentation examples and browser tests run in CI.
+    - To recheck one area after a fix, run only its tests, for example
+      `uv run --locked pytest evals/tests`.
+    - Evidence is the command output only: no transcripts, evaluation records,
+      screenshots or recordings.
+
+    Never retry a failing test, widen a timeout or skip a test to get a pass.

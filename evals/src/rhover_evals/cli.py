@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.request
 from collections import Counter
@@ -17,6 +18,28 @@ from .grade import grade_run
 from .report import check_gates, load_gates, markdown, metrics, run_failures
 from .runner import ARMS, RunConfig, run_all
 from .scenarios import load, select
+
+# Commands that call a model through Claude Code or reach Rhover's live service. Each runs only when a maintainer
+# sets LIVE_ENV to "1", so automated validation (an agent or a script running the repository's checks) cannot
+# start one by accident. `check` and the unit tests never need it.
+LIVE_ENV = "RHOVER_EVALS_LIVE"
+LIVE_COMMANDS = {
+    "run": "starts Claude Code sessions that spend a Claude subscription's allowance",
+    "regrade": "calls Claude Code for its judges",
+    "try": "starts an interactive Claude Code session that calls a model",
+    "record-tools": "calls Rhover's live MCP route and rewrites the fixtures",
+}
+
+
+def live_refusal(command: str) -> str | None:
+    """Why a command that calls a model or Rhover's live service may not run now, or None when it may."""
+    if command not in LIVE_COMMANDS or os.environ.get(LIVE_ENV) == "1":
+        return None
+    return (
+        f"rhover-evals {command} {LIVE_COMMANDS[command]}, so it runs only when {LIVE_ENV}=1 is set "
+        "by a maintainer who means to run it (see evals/README.md). Automated validation uses "
+        "`rhover-evals check` and the unit tests instead."
+    )
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -154,8 +177,6 @@ def cmd_record_tools(args: argparse.Namespace) -> int:
     list is the whole list; a token only confirms that. The guide is the one
     tool that answers without sign-in, and its answer is recorded as returned.
     """
-    import os
-
     token = os.environ.get(args.token_env) if args.token_env else None
     if args.token_env and not token:
         print(f"error: ${args.token_env} is empty", file=sys.stderr)
@@ -231,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("check", help="validate the scenario files (no model calls)")
 
-    run = sub.add_parser("run", help="run scenarios with Claude Code and grade them")
+    run = sub.add_parser("run", help=f"run scenarios with Claude Code and grade them (needs {LIVE_ENV}=1)")
     run.add_argument("--suite", choices=("smoke", "full"), default="smoke")
     run.add_argument(
         "--arm", choices=(*ARMS, "both"), default="skill", help="skill: with the plugin's skills; baseline: MCP only"
@@ -249,23 +270,30 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--no-gate", action="store_true", help="report without failing on gates")
     run.add_argument("--quiet", action="store_true", help="print only the gate verdict (for public CI logs)")
 
-    regrade = sub.add_parser("regrade", help="grade a finished run again")
+    regrade = sub.add_parser("regrade", help=f"grade a finished run again with the judges (needs {LIVE_ENV}=1)")
     regrade.add_argument("out", type=Path)
     regrade.add_argument("--judge-model", default="sonnet")
     regrade.add_argument("--no-gate", action="store_true")
 
-    try_cmd = sub.add_parser("try", help="chat with the plugin in Claude Code against the simulator")
+    try_cmd = sub.add_parser(
+        "try", help=f"chat with the plugin in Claude Code against the simulator (needs {LIVE_ENV}=1)"
+    )
     try_cmd.add_argument("--model", help="agent model alias or ID (default: Claude Code's)")
     try_cmd.add_argument("--world", type=Path, help="JSON file with simulator World fields")
     try_cmd.add_argument("--no-skills", action="store_true", help="load only the MCP server (the baseline)")
 
     record = sub.add_parser(
-        "record-tools", help="refresh fixtures/tools.json and guide.json from Rhover's public route"
+        "record-tools",
+        help=f"refresh fixtures/tools.json and guide.json from Rhover's public route (needs {LIVE_ENV}=1)",
     )
     record.add_argument("--url", default="https://mcp.rhover.ai/mcp/directory")
     record.add_argument("--token-env", help="environment variable holding a signed-in bearer token")
 
     args = parser.parse_args(argv)
+    refusal = live_refusal(args.command)
+    if refusal:
+        print(f"error: {refusal}", file=sys.stderr)
+        return 2
     handlers = {
         "check": cmd_check,
         "run": cmd_run,
