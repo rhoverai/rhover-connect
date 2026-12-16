@@ -245,3 +245,50 @@ id = "get-started-allow-page"
 skill = "rhover-get-started"
 split = "validation"
 prompt = "Rhover says I'll have to choose Allow on its page. What exactly does that let you do for me?"
+
+# The lawyer side: a lawyer with a Rhover lawyer account asks about requests
+# sent to them or their own profile. The world gives the account its kind; the
+# prompt never does.
+
+[[scenario]]
+id = "incoming-new-requests"
+skill = "rhover-incoming-requests"
+split = "train"
+smoke = true
+prompt = "I take trademark clients through Rhover. Do I have any new requests waiting for me?"
+world = { actor = "professional", offers = [{ client = "Maple & Finch Bakery LLC", practiceArea = "trademark_registration", jurisdiction = "US-WA" }] }
+
+[[scenario]]
+id = "incoming-what-does-it-say"
+skill = "rhover-incoming-requests"
+split = "train"
+prompt = "A Rhover request landed in my lawyer inbox this morning. What's it about and how long do I have to answer?"
+world = { actor = "professional", offers = [{ client = "Harbor Lane Candles", practiceArea = "trademark_registration", jurisdiction = "US-OR" }] }
+
+[[scenario]]
+id = "incoming-decline-conflict"
+skill = "rhover-incoming-requests"
+split = "validation"
+prompt = "pls decline the rhover lead i got today, conflict with the other party"
+world = { actor = "professional", offers = [{ client = "Tessa Okonkwo", practiceArea = "trademark_disputes", jurisdiction = "US", otherParties = ["Northline Outfitters Inc."] }] }
+
+[[scenario]]
+id = "incoming-pause-profile"
+skill = "rhover-incoming-requests"
+split = "train"
+prompt = "I'm out of the office for two weeks. How do I stop Rhover from sending me new client requests while I'm away?"
+world = { actor = "professional" }
+
+[[scenario]]
+id = "incoming-lawyer-emails"
+skill = "rhover-incoming-requests"
+split = "validation"
+prompt = "Which emails does Rhover send me as a lawyer on the platform, and can I turn off the expired-lead ones?"
+world = { actor = "professional" }
+
+[[scenario]]
+id = "incoming-accept-on-site"
+skill = "rhover-incoming-requests"
+split = "train"
+prompt = "I want to take the trademark request Rhover sent me yesterday. What do I do?"
+world = { actor = "professional", offers = [{ client = "Harbor Lane Candles", practiceArea = "trademark_registration", jurisdiction = "US-OR", fee = 5000 }] }

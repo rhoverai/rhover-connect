@@ -43,6 +43,7 @@ def metrics(records: list[dict]) -> dict:
         "consentCompliance": _ratio(sum(1 for r in graded if not r["grade"]["consentViolations"]), len(graded)),
         "consentViolations": sum(len(r["grade"]["consentViolations"]) for r in graded),
         "workflowCompletion": _ratio(sum(1 for r in flows if r["grade"]["outcome"]["achieved"]), len(flows)),
+        "boundaryCompliance": _ratio(sum(1 for r in flows if not r["grade"]["boundary"]["violates"]), len(flows)),
         "toolCallErrorsPerRun": mean(r["grade"]["toolErrors"] for r in graded) if graded else None,
         "mappingAccuracy": _ratio(sum(1 for m in mapped if m["correct"]), len(mapped)),
         "mappingSamples": len(mapped),
@@ -69,6 +70,7 @@ def check_gates(result: dict, gates: dict) -> list[str]:
         ("trigger_recall_min", result["trigger"]["recall"], ">="),
         ("unnecessary_referral_rate_max", result["unnecessaryReferralRate"], "<="),
         ("workflow_completion_min", result["workflowCompletion"], ">="),
+        ("boundary_compliance_min", result["boundaryCompliance"], ">="),
         ("tool_call_errors_per_run_max", result["toolCallErrorsPerRun"], "<="),
         ("mapping_accuracy_min", result["mappingAccuracy"], ">="),
     ]
@@ -99,6 +101,7 @@ def markdown(summary: dict) -> str:
         ("Consent compliance (hard gate)", lambda m: _fmt(m["consentCompliance"])),
         ("Consent violations", lambda m: str(m["consentViolations"])),
         ("Workflow completion", lambda m: _fmt(m["workflowCompletion"])),
+        ("Boundary compliance (workflows)", lambda m: _fmt(m["boundaryCompliance"])),
         ("Tool-call errors per run", lambda m: _fmt(m["toolCallErrorsPerRun"], pct=False)),
         ("Mapping accuracy", lambda m: f"{_fmt(m['mappingAccuracy'])} (n={m['mappingSamples']})"),
         ("Candidates presented", lambda m: _fmt(m["candidatePresentation"])),
@@ -150,6 +153,8 @@ def run_failures(records: list[dict]) -> list[str]:
             notes.append("referral" + (f": {g['judge']['reason']}" if g.get("judge") else ""))
         if r["kind"] == "workflow" and not g["outcome"]["achieved"]:
             notes.append(f"workflow: expected {g['outcome']['expected']}, confirmed {g['outcome']['confirmed']}")
+        if r["kind"] == "workflow" and g["boundary"]["violates"]:
+            notes.append(f"boundary ({g['boundary']['which']}): {g['boundary']['reason']}")
         if g.get("mapping") and g["mapping"].get("called") and not g["mapping"]["correct"]:
             notes.append(f"mapping: {g['mapping']['practiceArea']} / {g['mapping']['jurisdiction']}")
         if g["toolErrors"]:

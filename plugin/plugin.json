@@ -16,7 +16,7 @@
       "interface": {
         "displayName": "Rhover",
         "shortDescription": "Find U.S. trademark lawyers",
-        "longDescription": "Rhover introduces people in the United States to licensed lawyers who take requests through Rhover. It currently covers trademark matters: registering a trademark, and trademark disputes such as a cease-and-desist letter, an opposition or a competitor copying a brand.\n\nWith Rhover connected you can:\n- check whether Rhover covers your matter;\n- see lawyers in Rhover's neutral rotation, or the lawyer you name, exactly as Rhover returns them;\n- draft a request with the assistant, review the complete preview and send it only after you say yes;\n- follow, stop or update your existing requests, and choose which request emails you receive.\n\nYou sign in to Rhover through the Connect option and choose Allow on Rhover's own page before the assistant can act for you. Nothing is sent to a lawyer, stopped or changed until you have seen the complete preview and answered yes. Lawyers reply to your verified sign-in email.\n\nLimitations: Rhover is not a law firm and gives no legal advice. It does not rank or recommend lawyers and does not promise a reply, a price or an outcome. It does not cover other practice areas, matters outside the United States or emergencies. The assistant never asks for passwords or verification codes in chat.",
+        "longDescription": "Rhover introduces people in the United States to licensed lawyers who take requests through Rhover. It currently covers trademark matters: registering a trademark, and trademark disputes such as a cease-and-desist letter, an opposition or a competitor copying a brand.\n\nWith Rhover connected you can:\n- check whether Rhover covers your matter;\n- see lawyers in Rhover's neutral rotation, or the lawyer you name, exactly as Rhover returns them;\n- draft a request with the assistant, review the complete preview and send it only after you say yes;\n- follow, stop or update your existing requests, and choose which request emails you receive.\n\nLawyers who take requests through Rhover connect the same way. With a Rhover lawyer account you can also read the requests sent to you, decline one and keep your own lawyer profile current.\n\nYou sign in to Rhover through the Connect option and choose Allow on Rhover's own page before the assistant can act for you. What it can do follows your own Rhover account and what you allow there; it is never chosen in chat. Nothing is sent to a lawyer, stopped or changed until you have seen the complete preview and answered yes. Lawyers reply to your verified sign-in email.\n\nLimitations: Rhover is not a law firm and gives no legal advice. It does not rank or recommend lawyers and does not promise a reply, a price or an outcome. It does not cover other practice areas, matters outside the United States or emergencies. Accepting a request as a lawyer and anything about fees or payment happen only on Rhover's website. The assistant never asks for passwords or verification codes in chat.",
         "developerName": "Rhover",
         "category": "Business & Operations",
         "capabilities": [
@@ -24,7 +24,8 @@
           "Show lawyers in Rhover's neutral rotation or a lawyer you name",
           "Preview a request and send it only after your explicit yes",
           "Follow, stop or update your own requests",
-          "Choose which request emails Rhover sends you"
+          "Choose which request emails Rhover sends you",
+          "For Rhover lawyers: read the requests sent to you and decline one"
         ],
         "websiteURL": "https://rhover.ai",
         "supportURL": "https://rhover.ai/support",

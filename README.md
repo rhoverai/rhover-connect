@@ -6,11 +6,11 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 
 | Path | What it is |
 |---|---|
-| [`plugin/`](plugin) | The **Rhover Agent Plugin**: three skills and Rhover's remote MCP server, packaged to the [Agent Plugins 1.0.0](https://agent-plugins.org/specification) standard, with OpenAI's listing data in its own namespace. |
+| [`plugin/`](plugin) | The **Rhover Agent Plugin**: four skills and Rhover's public MCP address, packaged to the [Agent Plugins 1.0.0](https://agent-plugins.org/specification) standard, with OpenAI's listing data in its own namespace. |
 | [`.claude-plugin/`](.claude-plugin) | A Claude Code marketplace entry for the same plugin (Claude Code reads its own plugin format). |
 | [`.agents/plugins/`](.agents/plugins) | A repository marketplace for the same plugin, read by ChatGPT desktop and Codex. |
 | [`submission/`](submission) | Settings for the OpenAI plugin directory package (sign-in scopes, review cases), which the release tool builds and checks offline. |
-| [`evals/`](evals) | The evaluation harness: 88 public scenarios, a simulated Rhover MCP server, a Claude Code runner and the metrics. |
+| [`evals/`](evals) | The evaluation harness: 115 public scenarios, a simulated Rhover MCP server with client, lawyer and firm accounts, a Claude Code runner and the metrics. |
 | [`packages/sdk-js/`](packages/sdk-js) | **`@rhover/sdk`**, the JavaScript and TypeScript SDK (server-side, no runtime dependencies). |
 | [`python/`](python) | **`rhover`**, the Python SDK (synchronous and `asyncio`). |
 | [`packages/embed/`](packages/embed) | **`@rhover/embed`**, the embeddable web components and their hosted script (one file per version, with its integrity hash). |
@@ -22,23 +22,25 @@ This repository holds the open-source parts of Rhover Connect under the Apache 2
 | [`tools/`](tools) | Validation, SDK generation, the API mock, synchronization and release tooling for this repository, including the offline OpenAI submission check. |
 
 
-> **Status.** The plugin is built and passes the Agent Plugins schema validation, but Rhover's production MCP endpoint (`https://mcp.rhover.ai/mcp`) is not open yet. Until it is, the plugin installs and its skills load, but signing in to Rhover does not work. The SDKs cover the operations in Rhover's partner OpenAPI document, person sign-in (OAuth with PKCE) and webhook verification with replay protection, and are tested only against a local mock built from that document: no public sandbox exists yet, so no test has run against Rhover's sandbox or production. The app routes they call with an app's secret key are built at Rhover but not live, and webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
+> **Status.** The plugin is built and passes the Agent Plugins schema validation, but Rhover's public MCP address for assistants (`https://mcp.rhover.ai/mcp/directory`) is not open yet: Rhover has to switch that route on in production and test it before anything here is published or listed. Until then the plugin installs and its skills load, but connecting to Rhover does not work, and no real assistant (Claude, ChatGPT, Codex, Grok Bot or another) has connected to it yet. The SDKs cover the operations in Rhover's partner OpenAPI document, person sign-in (OAuth with PKCE) and webhook verification with replay protection, and are tested only against a local mock built from that document: no public sandbox exists yet, so no test has run against Rhover's sandbox or production. The app routes they call with an app's secret key are built at Rhover but not live, and webhook verification is provisional until Rhover approves its webhook design (D-285). Nothing here is published to a package registry or plugin directory yet.
 
 ## What the plugin does
 
 When a person asks their assistant for a lawyer for a matter Rhover covers (currently U.S. trademark registration and trademark disputes), the plugin lets the assistant:
 
 - confirm the matter fits Rhover, and stay out of the way when it does not;
-- sign the person in to Rhover through the client's own Connect flow (OAuth; no API keys);
+- connect the person to Rhover through the client's own Connect flow (OAuth; no API keys), where they sign in and choose Allow on Rhover's own page;
 - show lawyers in Rhover's neutral rotation, or the lawyer the person named, exactly as Rhover returns them;
 - draft the request with the person, show the complete preview and send it only after the person says yes;
 - follow, stop or update the person's existing requests.
+
+A lawyer who takes requests through Rhover uses the same connection: with a Rhover lawyer account the assistant can also read the requests sent to that lawyer, decline one with the lawyer's explicit yes and keep the lawyer's own profile current. What a connection may do follows the person's own Rhover account and what they allow on Rhover's page; it is never chosen in chat. Accepting a request and anything about fees or payment happen only on Rhover's website.
 
 Rhover is not a law firm and gives no legal advice. The skills never rank or recommend lawyers, never suggest Rhover for questions that do not need a lawyer, and never submit a request or share personal information without the person's explicit yes to the exact preview. See [`plugin/README.md`](plugin/README.md) for the details.
 
 ## Install
 
-The plugin needs no configuration and no credentials: the client connects to `https://mcp.rhover.ai/mcp` over Streamable HTTP and handles Rhover sign-in itself.
+The plugin needs no configuration and no credentials: the client connects to `https://mcp.rhover.ai/mcp/directory` over Streamable HTTP and handles Rhover sign-in itself. Every assistant uses this one address, whoever the person is.
 
 ### Clients that support Agent Plugins
 
@@ -67,7 +69,7 @@ To try a local checkout without installing it, see [CONTRIBUTING.md](CONTRIBUTIN
 
 ### Assistants without plugin support
 
-Clients that accept remote MCP servers (custom connectors) can add `https://mcp.rhover.ai/mcp` directly. Clients that accept Agent Skills uploads can add the folders in [`plugin/skills/`](plugin/skills) as well.
+Clients that accept remote MCP servers (custom connectors) can add `https://mcp.rhover.ai/mcp/directory` directly: the same public address the plugin uses, so a person has one Rhover connection per assistant. The address `https://mcp.rhover.ai/mcp` without `/directory` is for partner apps and the SDKs below, not for assistants. Clients that accept Agent Skills uploads can add the folders in [`plugin/skills/`](plugin/skills) as well.
 
 ## SDKs
 
@@ -104,7 +106,7 @@ website's hosting of the script are built but not live, and nothing is published
 
 ## Evaluations
 
-The skills are measured against 88 realistic scenarios: 34 where the plugin should take part, 33 near misses where it should not, and 21 multi-turn hiring and follow-up conversations with a simulated person. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
+The skills are measured against 115 realistic scenarios: 40 where the plugin should take part, 37 near misses where it should not, and 38 multi-turn conversations with a simulated person, who is a client, a lawyer, a firm's office manager or Rhover staff by the account the scenario gives them. The metrics are trigger precision and recall, the unnecessary referral rate, consent compliance (a hard gate at 100 percent), workflow completion, boundary compliance (nothing offered that the public connection cannot do), tool-call errors and practice-area and state mapping accuracy, each compared with a no-skill baseline. See [`evals/README.md`](evals/README.md).
 
 ## Contributing and security
 
